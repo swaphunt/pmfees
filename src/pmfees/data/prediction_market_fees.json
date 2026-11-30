@@ -173,6 +173,37 @@
     "previous": "Θ = 0.0695 for all accounts (0.06 until 2026-09-17)",
     "notes": [
       "Combo fees (not modelled in the calculator): taker fee = C × p × [Θ × (1 − p) + 0.06 × (1 − p)^4] since 2026-11-11 13:00 ET (before: C × p × [0.0695 × (1 − p) + 0.085 × (1 − p)^4]), with Θ the account's taker coefficient; combo maker fee = 0.03 × C × p × (1 − p), and combo fills carry no maker rebate. Source: docs.polymarket.us/fees (seen 2026-11-15)."
+    ],
+    "schedule": [
+      {
+        "effective": "2026-11-26T02:45:00Z",
+        "as_of": "2026-11-30",
+        "source_url": "https://docs.polymarket.us/fees",
+        "summary": "Effective exchange-wide from 09:45 PM ET, Wednesday, November 25, 2026: new taker tiers for app and web traders, and a flat taker coefficient for API traders.",
+        "taker_tiers_30d_volume_usd": [
+          {
+            "below": 10000,
+            "theta": 0.11
+          },
+          {
+            "below": 50000,
+            "theta": 0.1
+          },
+          {
+            "below": 250000,
+            "theta": 0.09
+          },
+          {
+            "below": null,
+            "theta": 0.0695
+          }
+        ],
+        "api_taker_theta": 0.0695,
+        "notes": [
+          "API traders: a flat taker coefficient of 0.0695 on all API taker trades, with no minimum volume requirement.",
+          "The tier sets Θ in both the standard and the combo taker fee formula. New accounts still pay Θ = 0.0695 for their first 7 days."
+        ]
+      }
     ]
   },
   "kalshi": {
