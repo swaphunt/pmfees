@@ -15,6 +15,7 @@ from typing import ClassVar
 import pytest
 
 from pmfees import break_even, fee, load_rates
+from pmfees.rates import Rounding
 
 RATES = load_rates(Path(__file__).parent / "fixtures" / "rates_2026-11-08.json")
 D = Decimal
@@ -214,6 +215,69 @@ class KalshiTest(unittest.TestCase):
             fee("kalshi", "0.50", 100, multiplier="0.25", rates=RATES)
 
 
+class KalshiFractionalTest(unittest.TestCase):
+    """Kalshi, Fixed-Point Representation (https://docs.kalshi.com/getting_started/fixed_point_migration,
+    updated 2026-11-25): "Markets with fractional trading enabled accept fractional order sizes",
+    "Minimum granularity is 0.01 contracts". Fee Rounding
+    (https://docs.kalshi.com/getting_started/fee_rounding), for a fill's signed revenue
+    (negative for buyers): trade_fee = ceil_6dp(model_fee); aligned_change =
+    floor_precision(revenue - trade_fee); rounding_fee = (revenue - trade_fee) - aligned_change.
+    """
+
+    CENTICENT = D("0.0001")
+
+    def test_fractional_contracts_in_steps_of_001(self) -> None:
+        r = fee("kalshi", "0.50", "1.55", rates=RATES)
+        # 0.07 × 1.55 × 0.25 = 0.027125; 0.775 + 0.027125 rounds up to 0.8022 -> 0.0272.
+        self.assertEqual(r.fee, D("0.0272"))
+        # 0.01 at 50¢: 0.005 + 0.000175 rounds up to 0.0052 -> 0.0002.
+        self.assertEqual(fee("kalshi", "0.50", "0.01", rates=RATES).fee, D("0.0002"))
+
+    def test_review_example_sell_1_55_at_0_1234(self) -> None:
+        # Revenue ±0.19127 (1.55 × 0.1234), model fee 0.01173670974 -> trade fee 0.011737.
+        # Buy: floor(-0.19127 - 0.011737) = -0.2031 -> fee 0.01183.
+        # Sell: floor(0.19127 - 0.011737) = 0.1795 -> fee 0.01177 (rounding the fee up alone: 0.01183).
+        buy = fee("kalshi", "0.1234", "1.55", "buy", rates=RATES)
+        sell = fee("kalshi", "0.1234", "1.55", "sell", rates=RATES)
+        self.assertEqual(buy.fee, D("0.011830"))
+        self.assertEqual(sell.fee, D("0.011770"))
+        self.assertEqual(sell.cash_flow, D("0.1795"))
+        self.assertEqual(buy.cash_flow, D("-0.2031"))
+
+    def test_balance_change_is_on_the_centicent_grid(self) -> None:
+        # "Before any rebate, the user's balance changes by aligned_change, which is always on the
+        # user's precision grid." The fee is trade fee + rounding fee, under one centicent above it.
+        for price in ("0.0105", "0.1234", "0.33", "0.5", "0.987"):
+            for contracts in ("0.01", "1.55", "3", "7.77", "100"):
+                for side in ("buy", "sell"):
+                    with self.subTest(price=price, contracts=contracts, side=side):
+                        r = fee("kalshi", price, contracts, side, rates=RATES)
+                        self.assertEqual(r.cash_flow % self.CENTICENT, 0)
+                        trade_fee = r.raw_fee.quantize(D("0.000001"), rounding="ROUND_CEILING")
+                        self.assertGreaterEqual(r.fee, trade_fee)
+                        self.assertLess(r.fee - trade_fee, self.CENTICENT)
+
+    def test_sells_on_the_grid_are_unchanged(self) -> None:
+        # When C × P is already whole centicents, a sell pays what a buy pays.
+        for price, contracts in (("0.33", 5), ("0.50", 1), ("0.12", "2.5")):
+            with self.subTest(price=price, contracts=contracts):
+                self.assertEqual(
+                    fee("kalshi", price, contracts, "sell", rates=RATES).fee,
+                    fee("kalshi", price, contracts, "buy", rates=RATES).fee,
+                )
+
+    def test_fcm_worked_example(self) -> None:
+        # Fee Rounding, "FCM-cleared fill": buy, revenue -$0.055000, model fee $0.00363825, $0.01
+        # precision: trade fee 0.003639, balance -0.06, trade fee + rounding fee exactly $0.005.
+        cents_rounding = Rounding(decimals=2, mode="up", note="", basis="fee_plus_position_cost")
+        self.assertEqual(cents_rounding.apply(D("0.00363825"), D("0.055"), "buy"), D("0.005"))
+        # The same fill as a sell: floor_cent(0.055 - 0.003639) = 0.05, so again $0.005.
+        self.assertEqual(cents_rounding.apply(D("0.00363825"), D("0.055"), "sell"), D("0.005"))
+        # A sell of 0.0549: floor_cent(0.0549 - 0.003639) = 0.05 -> fee 0.0049 (up from the fee
+        # alone, ceil(0.0549 + 0.00363825) - 0.0549 = 0.0051, would be wrong).
+        self.assertEqual(cents_rounding.apply(D("0.00363825"), D("0.0549"), "sell"), D("0.0049"))
+
+
 class BreakEvenTest(unittest.TestCase):
     def test_kalshi_buy_50c(self) -> None:
         # Kalshi Fee Schedule 7.7.26 (centicent rounding). Buy 100 at 50¢: $50 + $1.75.
@@ -284,8 +348,8 @@ if __name__ == "__main__":
 @pytest.mark.parametrize(
     ("platform", "contracts", "category"),
     [
-        ("kalshi", "1.5", None),
-        ("kalshi", "0.99", None),
+        ("kalshi", "1.555", None),
+        ("kalshi", "0.005", None),
         ("polymarket-us", "153.845", None),
         ("polymarket", "19.2307001", "Crypto"),
     ],
@@ -300,6 +364,8 @@ def test_contracts_off_the_platform_step_raise(platform: str, contracts: str, ca
     [
         ("kalshi", "7", None),
         ("kalshi", "7.0", None),
+        ("kalshi", "1.55", None),
+        ("kalshi", "0.01", None),
         ("polymarket-us", "153.84", None),
         ("polymarket", "19.2307", "Crypto"),
     ],

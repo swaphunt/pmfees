@@ -226,19 +226,21 @@ _AT_KALSHI = "at only applies to polymarket and polymarket-us; Kalshi has one ra
 
 
 # Smallest order size step per platform (official docs):
-# * kalshi: whole contracts.
+# * kalshi: 0.01 contracts on markets with fractional trading enabled ("Fractional Contracts",
+#   https://docs.kalshi.com/getting_started/fixed_point_migration: "Minimum granularity is 0.01
+#   contracts"); other markets trade whole contracts only, which pmfees cannot see.
 # * polymarket-us: 0.01 contracts on most markets ("Fractional Contracts",
 #   https://docs.polymarket.us/learn/trading/basics/fractional-shares.md); a few
 #   markets, mostly futures, trade whole contracts only, which pmfees cannot see.
 # * polymarket (polymarket.com): shares are six-decimal units, e.g. a market buy of
 #   19.2307 shares (https://docs.polymarket.com/trading/place-orders.md).
 CONTRACT_STEP: dict[str, Decimal] = {
-    "kalshi": Decimal("1"),
+    "kalshi": Decimal("0.01"),
     "polymarket-us": Decimal("0.01"),
     "polymarket": Decimal("0.000001"),
 }
 CONTRACT_STEP_TEXT: dict[str, str] = {
-    "kalshi": "whole contracts only, e.g. 7",
+    "kalshi": "steps of 0.01 contracts on markets with fractional trading, e.g. 1.55",
     "polymarket-us": "steps of 0.01 contracts, e.g. 153.84",
     "polymarket": "up to 6 decimals, e.g. 19.2307",
 }
@@ -268,8 +270,10 @@ def fee(
 
     * ``kalshi``: ``multiplier`` is the multiplier M. It defaults to 1 for takers
       and 0 for makers (Kalshi charges makers only where the market says so, so pass
-      ``multiplier=1`` with ``maker=True`` for those). The fee is rounded up so that
-      fee + position cost (C × P) is a whole centicent ($0.0001).
+      ``multiplier=1`` with ``maker=True`` for those). The fee is rounded up so that the
+      balance change is a whole centicent ($0.0001): fee + position cost (C × P) on a buy,
+      proceeds (C × P) − fee on a sell. ``contracts`` may be fractional in steps of 0.01
+      (markets with fractional trading).
       ``series`` is a series, event or market ticker (``"KXMLBGAME"``) or a
       ``KalshiSeries``: M and whether makers pay come from Kalshi's per-series
       ``fee_type`` and ``fee_multiplier`` (``kalshi_series.json``). Give either
@@ -397,8 +401,9 @@ def fee(
         rounding, formula, source, as_of = g.rounding, g.formula, period.source_url, period.as_of or g.as_of
 
     raw = _quadratic(coefficient, c, p)
-    # Kalshi (basis fee_plus_position_cost) rounds fee + C × P; the others round the fee alone.
-    rounded, rounding_text = rounding.apply(raw, c * p), rounding.describe()
+    # Kalshi (basis fee_plus_position_cost) rounds the balance change (−C × P − fee on a buy,
+    # C × P − fee on a sell); the others round the fee alone.
+    rounded, rounding_text = rounding.apply(raw, c * p, side), rounding.describe()
     return FeeResult(
         platform=key,
         platform_name=DISPLAY_NAMES[key],

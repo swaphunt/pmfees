@@ -213,6 +213,17 @@ class FillFeesTest(unittest.TestCase):
                     self.assertLessEqual(r.fee, fill_fees("kalshi", fills, same_order=False).fee)
                     self.assertTrue(all(f >= 0 for f in r.fees))
 
+    def test_accumulator_uses_the_sell_rounding_fee(self) -> None:
+        # Fee Rounding: rounding_fee = (revenue - trade_fee) - floor(revenue - trade_fee). A sell of
+        # 1.55 at 0.1234 (revenue +0.19127, trade fee 0.011737) adds 0.000033 (a buy adds 0.000093),
+        # so three sell fills hold 0.000099 and nothing is refunded yet.
+        r = fill_fees("kalshi", [("0.1234", "1.55")] * 3, side="sell")
+        self.assertEqual(r.fees, (D("0.011770"),) * 3)
+        self.assertEqual(r.rebates, (D(0),) * 3)
+        self.assertEqual(r.unrebated_rounding, D("0.000099"))
+        b = fill_fees("kalshi", [("0.1234", "1.55")] * 3, side="buy")
+        self.assertEqual(b.rebates, (D(0), D("0.0001"), D("0.0001")))
+
     def test_rebate_never_makes_a_fill_negative(self) -> None:
         # Maker fills on a no-maker-fee series cost 0, so there is nothing to rebate against.
         fills = [{"price": "0.33", "contracts": 1}] * 5 + [{"price": "0.5", "contracts": 1, "maker": True}]
@@ -249,7 +260,7 @@ class FillFeesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must not be empty"):
             fill_fees("kalshi", [])
         with self.assertRaisesRegex(ValueError, "fill 1: contracts"):
-            fill_fees("kalshi", [("0.5", 1), ("0.5", "1.5")])
+            fill_fees("kalshi", [("0.5", 1), ("0.5", "1.555")])
         with self.assertRaisesRegex(ValueError, "fill 0: needs"):
             fill_fees("kalshi", [{"price": "0.5"}])
         with self.assertRaisesRegex(ValueError, "fill 0: expected"):

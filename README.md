@@ -5,8 +5,8 @@
 Exact trading fees for the prediction market platforms **Kalshi**, **Polymarket US** and
 **polymarket.com** (international), as a small Python library and a command line tool.
 
-- The platforms' own formulas and rounding rules: Kalshi rounds up so that fee + position cost
-  is a whole centicent ($0.0001), Polymarket US rounds to the cent with banker's rounding,
+- The platforms' own formulas and rounding rules: Kalshi rounds the fee up so that the balance
+  change (fee + position cost on a buy, proceeds − fee on a sell) is a whole centicent ($0.0001), Polymarket US rounds to the cent with banker's rounding,
   polymarket.com rounds to 5 decimals.
 - Exact decimal arithmetic (`decimal.Decimal`), so $1.75 is $1.75 and not $1.7500000000000002.
 - A break-even helper: how far the price has to move before a round trip is in profit after
@@ -91,7 +91,7 @@ Options:
 | Option | Platforms | Meaning |
 |---|---|---|
 | `--price` | all | Price of the contract you trade, in dollars (0 < price < 1) |
-| `--contracts` | all | Number of contracts (shares on polymarket.com): whole contracts on Kalshi, steps of 0.01 on Polymarket US, up to 6 decimals on polymarket.com |
+| `--contracts` | all | Number of contracts (shares on polymarket.com): steps of 0.01 on Kalshi and Polymarket US, up to 6 decimals on polymarket.com |
 | `--side buy\|sell` | all | Changes the cash flow only; the fee formulas are symmetric |
 | `--maker` | all | Maker order. Kalshi: maker rate 0.0175 with M default 0, so pass `--multiplier 1` (or `--series`) on markets with maker fees. Polymarket US and polymarket.com: makers pay no fee |
 | `--multiplier` | kalshi | Fee multiplier M (default 1 for takers, 0 for makers) |
@@ -239,6 +239,19 @@ from pmfees import fee
 
 fee("kalshi", 0.50, 1).fee  # Decimal('0.0175')  0.07 × 1 × 0.5 × 0.5 = 0.0175 exactly; not $0.02
 fee("kalshi", 0.33, 7).fee  # Decimal('0.1084')  raw 0.108339; 2.31 + 0.108339 = 2.418339 -> 2.4184
+```
+
+What gets aligned is the balance change. Kalshi's [Fee Rounding](https://docs.kalshi.com/getting_started/fee_rounding)
+page: `trade_fee = ceil_6dp(model_fee)`, `aligned_change = floor_precision(revenue - trade_fee)`, where
+revenue is negative for buyers. On a buy that is fee + position cost rounded up. On a sell the
+proceeds minus the fee are rounded **down**, which gives a different fee when contracts × price is
+not already whole centicents. That happens with sub-cent prices and fractional contracts. Markets
+with fractional trading accept steps of 0.01 contracts
+([Fixed-Point Representation](https://docs.kalshi.com/getting_started/fixed_point_migration)):
+
+```python
+fee("kalshi", 0.1234, 1.55, "buy").fee  # Decimal('0.011830')  −0.19127 − 0.011737 -> −0.2031
+fee("kalshi", 0.1234, 1.55, "sell").fee  # Decimal('0.011770')  0.19127 − 0.011737 -> 0.1795
 ```
 
 Accounts cleared through a broker (FCM) keep balances in whole cents, so there the fee rounds to the
@@ -402,6 +415,9 @@ CHANGELOG entry, and push a `v<version>` tag. The publish job waits for approval
   whole contracts only ([Fractional Contracts](https://docs.polymarket.us/learn/trading/basics/fractional-shares.md)).
   pmfees cannot see which market an order is for, so it accepts 0.01 steps on those markets too. Check the
   market's step yourself for Polymarket US futures.
+- The same goes for Kalshi. Markets with fractional trading enabled accept steps of 0.01 contracts
+  ([Fixed-Point Representation](https://docs.kalshi.com/getting_started/fixed_point_migration)),
+  and the rest take whole contracts only. pmfees accepts 0.01 steps on every Kalshi market.
 
 ## Disclaimer
 

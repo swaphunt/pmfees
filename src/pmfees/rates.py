@@ -11,7 +11,7 @@ import json
 import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, ROUND_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, ROUND_HALF_UP, ROUND_UP, Decimal
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -31,6 +31,7 @@ class RatesError(ValueError):
 
 
 BASES = (None, "fee_plus_position_cost")
+_SIX_DP = Decimal("0.000001")
 
 
 @dataclass(frozen=True)
@@ -39,12 +40,24 @@ class Rounding:
     mode: str
     note: str
     basis: str | None = None
-    """``fee_plus_position_cost`` (Kalshi): fee + position cost (C × P) is rounded, not the fee alone."""
+    """``fee_plus_position_cost`` (Kalshi): the balance change (fee + position cost C × P on a buy,
+    proceeds C × P − fee on a sell) is rounded, not the fee alone."""
 
-    def apply(self, value: Decimal, position_cost: Decimal = Decimal(0)) -> Decimal:
+    def apply(self, value: Decimal, position_cost: Decimal = Decimal(0), side: str = "buy") -> Decimal:
+        """``value`` rounded. With a ``fee_plus_position_cost`` basis, ``position_cost`` is C × P and
+        ``side`` (``"buy"`` or ``"sell"``) gives the sign of the fill's revenue."""
         q = Decimal(1).scaleb(-self.decimals)
         if self.basis == "fee_plus_position_cost":
-            return (position_cost + value).quantize(q, rounding=_ROUNDING_MODES[self.mode]) - position_cost
+            if side not in ("buy", "sell"):
+                raise ValueError("side must be 'buy' or 'sell'")
+            # Kalshi Fee Rounding (https://docs.kalshi.com/getting_started/fee_rounding):
+            # trade_fee = ceil_6dp(model_fee); aligned_change = floor_precision(revenue - trade_fee);
+            # fee = trade_fee + rounding_fee = revenue - aligned_change, revenue negative on buys.
+            # "up" (the fee never rounds down) floors the balance change.
+            trade_fee = value.quantize(_SIX_DP, rounding=ROUND_CEILING) if self.mode == "up" else value
+            revenue = position_cost if side == "sell" else -position_cost
+            mode = ROUND_FLOOR if self.mode == "up" else _ROUNDING_MODES[self.mode]
+            return revenue - (revenue - trade_fee).quantize(q, rounding=mode)
         return value.quantize(q, rounding=_ROUNDING_MODES[self.mode])
 
     def describe(self) -> str:
@@ -52,7 +65,10 @@ class Rounding:
             self.decimals, f"{self.decimals} decimals"
         )
         if self.basis == "fee_plus_position_cost":
-            return f"{_ROUNDING_WORDS[self.mode]} so that fee + position cost is {unit}"
+            return (
+                f"{_ROUNDING_WORDS[self.mode]} so that fee + position cost (buy) or proceeds − fee "
+                f"(sell) is {unit}"
+            )
         return f"{_ROUNDING_WORDS[self.mode]} to {unit}"
 
 
