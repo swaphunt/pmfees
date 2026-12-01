@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-01)
 
 Polymarket US taker tiers effective **2026-11-25 09:45 PM ET (2026-11-26 02:45 UTC)**
 ([Fee Schedule](https://docs.polymarket.us/fees), rates as of 2026-11-30).
