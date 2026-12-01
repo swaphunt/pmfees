@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- `fill_fees()` on Polymarket US: with `same_order=True` (the default) the fills are one
+  aggressive order, and the order's total is capped at the banker's rounding of the cumulative
+  exact fee, as in "Standard Fee Rules" ([Fee Schedule](https://docs.polymarket.us/fees)): each
+  fill keeps its banker's-rounded fee unless that would take the total over the cap, and the
+  cut shows in `rebates`. Four 1-contract Tier 1 fills at $0.50 now cost $0.11, as one fill of 4,
+  not $0.12. `same_order=False` keeps rounding each fill on its own. Before, Polymarket US
+  ignored `same_order` (#9).
+- `fill_fees()` on Polymarket US with `same_order=True` raises `ValueError` for fills with
+  different order times (`at`): they are different orders. Pass `same_order=False`.
+- `fill_fees()` takes "now" once for all fills without `at`, not once per fill.
+
 ## 0.4.0 (2026-12-01)
 
 Polymarket US taker tiers effective **2026-11-25 09:45 PM ET (2026-11-26 02:45 UTC)**

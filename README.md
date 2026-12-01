@@ -11,8 +11,8 @@ Exact trading fees for the prediction market platforms **Kalshi**, **Polymarket 
 - Exact decimal arithmetic (`decimal.Decimal`), so $1.75 is $1.75 and not $1.7500000000000002.
 - A break-even helper: how far the price has to move before a round trip is in profit after
   the fee on both orders.
-- Fees for a list of fills: Kalshi's per-order fee accumulator by default, or each fill rounded on
-  its own for fills from different orders.
+- Fees for a list of fills: Kalshi's per-order fee accumulator and Polymarket US's per-order cap by
+  default, or each fill rounded on its own for fills from different orders.
 - Kalshi's per-series fee structure (multiplier M and maker fees) for the 195 series that differ
   from the standard, looked up by series, event or market ticker.
 - polymarket.com's fee and rebate changes from 2026-11-20 23:59 UTC: every fill is priced with the
@@ -329,9 +329,26 @@ nothing is refunded:
 fill_fees("kalshi", fills, same_order=False).fee  # Decimal('0.0775')  5 × 0.0155 (0.015477 rounded up)
 ```
 
-Polymarket US and polymarket.com document no such refund, so there every fill is always rounded on
-its own and `same_order` has no effect. `r.breakdown()` gives every fill's raw fee, rounded fee,
-rebate and net fee as strings, ready for JSON.
+On Polymarket US, each fill is rounded to the cent with banker's rounding, and the order's total is
+capped. Polymarket US's [Fee Schedule](https://docs.polymarket.us/fees) ("Standard Fee Rules"):
+
+> When an aggressive order fills against multiple resting orders, each fill is charged its
+> banker's-rounded fee, adjusted so that the total commission collected across the order's fills
+> never exceeds the banker's rounding of the cumulative exact fee. The adjustment can only reduce a
+> fill's charge, never increase it.
+
+With `same_order=True` (the default) a fill's cut shows in `r.rebates`. All fills of one Polymarket
+US order share one order time (`at`); fills with different order times need `same_order=False`.
+
+```python
+# Tier 1 from 2026-11-26 02:45 UTC: 0.11 × 0.25 = 0.0275 per contract, 0.03 rounded
+fill_fees("polymarket-us", [(0.5, 1)] * 4, at="2026-11-26T02:45Z").fee  # Decimal('0.11')  3rd fill: 0.02
+fill_fees("polymarket-us", [(0.5, 1)] * 4, at="2026-11-26T02:45Z", same_order=False).fee  # Decimal('0.12')
+```
+
+polymarket.com documents no per-order adjustment, so there every fill is always rounded on its own
+and `same_order` has no effect. `r.breakdown()` gives every fill's raw fee, rounded fee, rebate and
+net fee as strings, ready for JSON.
 
 ## The formulas
 

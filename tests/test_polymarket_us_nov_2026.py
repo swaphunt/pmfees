@@ -118,15 +118,15 @@ class UsScheduleTest(unittest.TestCase):
             self.assertEqual(us_fee(), D("0.11"))
 
     def test_fills_on_both_sides_of_the_change(self) -> None:
-        f = fill_fees(
-            "polymarket-us",
-            [
-                {"price": "0.5", "contracts": 100, "at": BEFORE},
-                {"price": "0.5", "contracts": 100, "at": AFTER},
-            ],
-            rates=RATES,
-        )
+        # Different order times are different orders (the coefficient is set at order insertion).
+        fills = [
+            {"price": "0.5", "contracts": 100, "at": BEFORE},
+            {"price": "0.5", "contracts": 100, "at": AFTER},
+        ]
+        f = fill_fees("polymarket-us", fills, same_order=False, rates=RATES)
         self.assertEqual(f.fees, (D("2.38"), D("2.75")))
+        with self.assertRaisesRegex(ValueError, "share one order time.*same_order=False"):
+            fill_fees("polymarket-us", fills, rates=RATES)
         g = fill_fees("polymarket-us", [("0.5", 100)] * 2, tier="api", at=AFTER, rates=RATES)
         self.assertEqual(g.fee, D("3.48"))
 
