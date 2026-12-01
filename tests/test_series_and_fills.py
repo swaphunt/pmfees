@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
 from pmfees import (
@@ -225,19 +225,72 @@ class FillFeesTest(unittest.TestCase):
         r = fill_fees("kalshi", fills, series="KXMLBGAME")
         self.assertEqual(r.fees, (D("0.875"), D("0.2188")))
 
-    def test_other_platforms_round_each_fill(self) -> None:
-        # Polymarket US rounds each fill to the cent: Tier 1 from 2026-11-26 02:45 UTC,
-        # 0.11 × 1 × 0.25 = 0.0275 -> 0.03, four times; one fill of 4 is 0.11.
-        at = "2026-11-26T02:45Z"
-        r = fill_fees("polymarket-us", [("0.5", 1)] * 4, at=at)
-        self.assertEqual(r.fee, D("0.12"))
-        self.assertEqual(fee("polymarket-us", "0.5", 4, at=at).fee, D("0.11"))
-        # No documented refund outside Kalshi: same_order has no effect there.
+    # Polymarket US, Fee Schedule, "Standard Fee Rules" (https://docs.polymarket.us/fees):
+    # "When an aggressive order fills against multiple resting orders, each fill is charged its
+    # banker's-rounded fee, adjusted so that the total commission collected across the order's
+    # fills never exceeds the banker's rounding of the cumulative exact fee. The adjustment can
+    # only reduce a fill's charge, never increase it. Maker rebates are computed per fill,
+    # independently."
+    US_AT = "2026-11-26T02:45Z"
+
+    def test_polymarket_us_order_total_is_capped_at_the_cumulative_fee(self) -> None:
+        # Tier 1 (0.11) at 0.50: 0.0275 per fill rounds to 0.03. Cumulative exact fee 0.0275,
+        # 0.055, 0.0825, 0.11 rounds to 0.03, 0.06, 0.08, 0.11: fill 3 is cut from 0.03 to 0.02.
+        r = fill_fees("polymarket-us", [("0.5", 1)] * 4, at=self.US_AT)
+        self.assertTrue(r.same_order)
+        self.assertEqual([f.fee for f in r.fills], [D("0.03")] * 4)
+        self.assertEqual(r.rebates, (D(0), D(0), D("0.01"), D(0)))
+        self.assertEqual(r.fees, (D("0.03"), D("0.03"), D("0.02"), D("0.03")))
+        self.assertEqual(r.fee, D("0.11"))
+        self.assertEqual(r.fee, fee("polymarket-us", "0.5", 4, at=self.US_AT).fee)
+        self.assertEqual(r.unrebated_rounding, 0)
+
+    def test_polymarket_us_review_example(self) -> None:
+        # Issue #9: three 1-contract taker fills at $0.50 at 0.0695 (API) are 0.017375 each,
+        # 0.02 rounded, $0.06 in all; the order total is capped at round(0.052125) = $0.05.
+        r = fill_fees("polymarket-us", [("0.5", 1)] * 3, tier="api", at=self.US_AT)
+        self.assertEqual(r.fees, (D("0.02"), D("0.01"), D("0.02")))
+        self.assertEqual(r.fee, D("0.05"))
+
+    def test_polymarket_us_adjustment_only_reduces(self) -> None:
+        splits: tuple[tuple[str, ...], ...] = (
+            ("1",) * 7,
+            ("0.37", "1.11", "2.5"),
+            ("5", "0.01", "3"),
+            ("0.4",) * 6,
+        )
+        for price in ("0.03", "0.21", "0.5", "0.77", "0.99"):
+            for split in splits:
+                with self.subTest(price=price, split=split):
+                    fills = [(price, c) for c in split]
+                    r = fill_fees("polymarket-us", fills, tier=2, at=self.US_AT)
+                    alone = fill_fees("polymarket-us", fills, tier=2, at=self.US_AT, same_order=False)
+                    cap = r.raw_fee.quantize(D("0.01"), rounding=ROUND_HALF_EVEN)
+                    self.assertLessEqual(r.fee, cap)
+                    self.assertTrue(all(0 <= n <= f.fee for n, f in zip(r.fees, r.fills, strict=True)))
+                    self.assertLessEqual(r.fee, alone.fee)
+
+    def test_polymarket_us_separate_orders_round_each_fill(self) -> None:
+        r = fill_fees("polymarket-us", [("0.5", 1)] * 4, same_order=False, at=self.US_AT)
         self.assertFalse(r.same_order)
         self.assertEqual(r.rebates, (D(0),) * 4)
-        self.assertEqual(r, fill_fees("polymarket-us", [("0.5", 1)] * 4, same_order=False, at=at))
-        g = fill_fees("polymarket", [("0.25", 10), ("0.26", 5)], category="Crypto")
+        self.assertEqual(r.fee, D("0.12"))
+
+    def test_polymarket_us_maker_fills_are_untouched(self) -> None:
+        # Makers pay no fee on Polymarket US; their rebates are per fill and not modelled.
+        maker = {"price": "0.5", "contracts": 1, "maker": True}
+        r = fill_fees("polymarket-us", [("0.5", 1), maker, ("0.5", 1)], at=self.US_AT)
+        self.assertEqual(r.fees, (D("0.03"), D(0), D("0.03")))
+
+    def test_polymarket_com_rounds_each_fill(self) -> None:
+        # polymarket.com documents no per-order adjustment: same_order has no effect there.
+        fills = [("0.5", "0.4")] * 3
+        at = "2026-11-21T00:00Z"
+        g = fill_fees("polymarket", fills, category="Crypto", at=at)
         self.assertEqual(g.platform_name, "polymarket.com")
+        self.assertFalse(g.same_order)
+        self.assertEqual(g.rebates, (D(0),) * 3)
+        self.assertEqual(g, fill_fees("polymarket", fills, category="Crypto", at=at, same_order=False))
 
     def test_breakdown_is_json_ready(self) -> None:
         b = fill_fees("kalshi", [("0.33", 1)] * 2).breakdown()

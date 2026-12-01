@@ -538,11 +538,12 @@ class FillFees:
     fills: tuple[FeeResult, ...]
     """One ``FeeResult`` per fill; ``FeeResult.fee`` is that fill rounded on its own."""
     rebates: tuple[Decimal, ...]
-    """Rounding refunded on each fill by Kalshi's per-order fee accumulator (all 0 unless same_order)."""
+    """Amount taken off each fill's rounded fee by the per-order rule: Kalshi's fee accumulator
+    refund, or Polymarket US's cut to the rounded cumulative fee (all 0 unless same_order)."""
     same_order: bool
-    """True when Kalshi's per-order fee accumulator was applied (only ever on Kalshi)."""
+    """True when a per-order rule was applied (Kalshi or Polymarket US; never polymarket.com)."""
     unrebated_rounding: Decimal
-    """Rounding still held in the accumulator after the last fill (0 unless same_order)."""
+    """Kalshi: rounding still held in the accumulator after the last fill (0 elsewhere)."""
 
     @property
     def fees(self) -> tuple[Decimal, ...]:
@@ -643,26 +644,35 @@ def fill_fees(
     cost" (https://docs.kalshi.com/getting_started/fee_rounding.md). Pass ``same_order=False``
     for fills from different orders: each is rounded on its own and nothing is refunded.
 
-    Polymarket US and polymarket.com document no such refund, so there every fill is always
-    rounded on its own and ``same_order`` has no effect.
+    Polymarket US (default ``same_order=True``): the fills are one aggressive order. Each fill is
+    charged its banker's-rounded fee, cut where needed so the order's total never exceeds the
+    banker's rounding of the cumulative exact fee; the cut is in ``rebates``. Polymarket US:
+    "The adjustment can only reduce a fill's charge, never increase it" (Standard Fee Rules,
+    https://docs.polymarket.us/fees). ``same_order=False`` rounds each fill on its own.
+
+    polymarket.com documents no per-order adjustment, so there every fill is always rounded on
+    its own and ``same_order`` has no effect.
 
     polymarket.com: each fill uses the rates in force at its own ``at`` (from the mapping), else
     the ``at`` argument, else now. Fills of one order on both sides of a dated change are
     therefore priced with the old and the new rates respectively. Polymarket US works the same
-    way, with ``at`` the order time (the coefficient is set when an order is inserted).
+    way, with ``at`` the order time (the coefficient is set when an order is inserted); fills with
+    different order times are different orders, so they need ``same_order=False``.
     """
     r = rates if rates is not None else default_rates()
     key = platform_key(platform)
     accumulate = same_order and key == "kalshi"
+    cap_us = same_order and key == "polymarket-us"
     if at is not None and key == "kalshi":
         raise ValueError(_AT_KALSHI)
+    default_at = at if at is not None or key not in _DATED else _now()
     results: list[FeeResult] = []
     for i, item in enumerate(fills):
         price, contracts, fill_maker, fill_at = _fill(item, i)
         if fill_at is not None and key == "kalshi":
             raise ValueError(f"fill {i}: {_AT_KALSHI}")
-        if key in _DATED and fill_at is None:
-            fill_at = at if at is not None else _now()
+        if fill_at is None:
+            fill_at = default_at
         try:
             results.append(
                 fee(
@@ -684,10 +694,24 @@ def fill_fees(
             raise ValueError(f"fill {i}: {exc}") from exc
     if not results:
         raise ValueError("fills must not be empty")
+    if cap_us and len({res.details["order_time"] for res in results}) > 1:
+        raise ValueError(
+            "fills of one Polymarket US order share one order time (at); "
+            "pass same_order=False for fills from different orders"
+        )
 
     rebates = [Decimal(0)] * len(results)
     held = Decimal(0)
-    if accumulate:
+    if cap_us:
+        # Polymarket US: each fill is charged its banker's-rounded fee, cut so the order's running
+        # total never exceeds the banker's rounding of the cumulative exact fee (never raised).
+        cumulative = charged = Decimal(0)
+        for i, res in enumerate(results):
+            cumulative += res.raw_fee
+            room = r.polymarket_us.rounding.apply(cumulative) - charged
+            rebates[i] = max(res.fee - max(room, Decimal(0)), Decimal(0))
+            charged += res.fee - rebates[i]
+    elif accumulate:
         # Kalshi fee rounding: trade fee = model fee rounded up to $0.000001; the rounding fee is
         # what the fill's balance alignment adds on top. It goes into the order's accumulator,
         # which is refunded in steps of the balance precision, never more than the fill's fee.
@@ -703,7 +727,7 @@ def fill_fees(
         side=side,
         fills=tuple(results),
         rebates=tuple(rebates),
-        same_order=accumulate,
+        same_order=accumulate or cap_us,
         unrebated_rounding=held,
     )
 
