@@ -12,6 +12,15 @@
 - `fill_fees()` on Polymarket US with `same_order=True` raises `ValueError` for fills with
   different order times (`at`): they are different orders. Pass `same_order=False`.
 - `fill_fees()` takes "now" once for all fills without `at`, not once per fill.
+- Kalshi: `contracts` may be fractional in steps of 0.01, as markets with fractional trading
+  accept ([Fixed-Point Representation](https://docs.kalshi.com/getting_started/fixed_point_migration)).
+  Before, anything but whole contracts raised `ValueError` (#9).
+- Kalshi sells: the fee follows [Fee Rounding](https://docs.kalshi.com/getting_started/fee_rounding).
+  The balance change, proceeds − fee, is rounded down to the centicent. Before, the fee was rounded
+  as for a buy (fee + position cost up). That differs only when contracts × price is not whole
+  centicents (sub-cent prices, fractional contracts). Sell 1.55 at $0.1234: $0.011770, was $0.011830.
+  Kalshi's fee accumulator in `fill_fees()` now uses the sell rounding fee too. Buys are unchanged (#9).
+- `Rounding.apply()` takes `side` (default `"buy"`).
 
 ## 0.4.0 (2026-12-01)
 
