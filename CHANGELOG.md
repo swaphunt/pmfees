@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+Polymarket US taker tiers effective **2026-11-25 09:45 PM ET (2026-11-26 02:45 UTC)**
+([Fee Schedule](https://docs.polymarket.us/fees), rates as of 2026-11-30).
+
+- Dated rates for Polymarket US: the rates file has `polymarket_us.schedule`, and `fee()`,
+  `fill_fees()` and `break_even()` take `at=` for `polymarket-us` as for polymarket.com (the order
+  time; default now). Orders before the effective time use the earlier tiers, orders at or after it
+  the new ones. In `fill_fees()` each fill mapping can carry its own `at`. `pmfees polymarket-us --at TIME`.
+  **The default is now, so calls without `at=` give the new tiers.**
+- New tiers for app and web traders by trailing 30-day taker volume: Tier 1 0.11 (below $10,000),
+  Tier 2 0.10 (below $50,000), Tier 3 0.09 (below $250,000), Tier 4 0.0695. Before: 0.095 / 0.085 /
+  0.075 / 0.0695. New accounts still pay 0.0695 for their first 7 days.
+- API orders: `tier="api"` (`--tier api`) gives the flat API coefficient 0.0695 at any volume. Before
+  the change the rates file has no separate API rate, and `tier="api"` raises `ValueError`.
+- `fee()` details for Polymarket US now include `order_time` and `rate_period`; `source_url` and
+  `rates_as_of` are those of the period the order falls in.
+- `at=` on Kalshi still raises `ValueError`; the message now names both Polymarket platforms.
+- `pmfees rates` lists the Polymarket US periods.
+- The rates file loader rejects Polymarket US tiers that are not ordered by volume.
+
 ## 0.3.1 (2026-11-21)
 
 README only; no change to the code or the rates file.

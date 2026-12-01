@@ -84,8 +84,14 @@ def _parser() -> argparse.ArgumentParser:
 
     us = sub.add_parser("polymarket-us", parents=[common], help="Polymarket US")
     grp = us.add_mutually_exclusive_group()
-    grp.add_argument("--tier", help="taker tier 1-4, or 'new' for the first 7 days (default 1)")
+    grp.add_argument(
+        "--tier", help="taker tier 1-4, 'new' for the first 7 days, or 'api' for API orders (default 1)"
+    )
     grp.add_argument("--volume", help="trailing 30-day taker volume in USD (picks the tier)")
+    us.add_argument(
+        "--at",
+        help="order time, ISO 8601 with offset, e.g. 2026-11-26T08:00Z (default: now); picks the tiers",
+    )
 
     g = sub.add_parser("polymarket", parents=[common], help="polymarket.com (international)")
     g.add_argument("--category", required=True, help="market category, e.g. Crypto, Sports, Politics")
@@ -129,6 +135,15 @@ def _rates_summary(rates: Rates) -> str:
         rng = f"below ${t.below:,}" if t.below is not None else "the rest"
         lines.append(f"  {t.label}: Θ {t.theta} (30-day taker volume {rng})")
     lines.append(f"  New account: Θ {us.new_account_theta}; {us.rounding.describe()}")
+    for us_period in us.schedule:
+        when = us_period.effective.strftime("%Y-%m-%d %H:%M UTC") if us_period.effective else "?"
+        lines += ["", f"Polymarket US from {when} ({us_period.source_url})"]
+        for t in us_period.tiers:
+            rng = f"below ${t.below:,}" if t.below is not None else "the rest"
+            lines.append(f"  {t.label}: Θ {t.theta} (30-day taker volume {rng})")
+        if us_period.api_theta is not None:
+            lines.append(f"  API: Θ {us_period.api_theta} (any volume)")
+        lines.append(f"  New account: Θ {us_period.new_account_theta}")
     lines += ["", f"polymarket.com ({g.source_url})"]
     lines += [f"  {cat}: {rate}" for cat, rate in g.rates.items()]
     lines.append(f"  {g.rounding.describe()}")

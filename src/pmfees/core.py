@@ -9,7 +9,7 @@ from decimal import ROUND_DOWN, ROUND_UP, Decimal
 from typing import Literal
 
 from .kalshi_series import KalshiSeries, default_kalshi_series
-from .rates import GlobalPeriod, Rates, RebateTier, Rounding, default_rates
+from .rates import GlobalPeriod, Rates, RebateTier, Rounding, UsPeriod, default_rates
 
 Platform = Literal["kalshi", "polymarket-us", "polymarket"]
 Side = Literal["buy", "sell"]
@@ -152,8 +152,9 @@ def _quadratic(coefficient: Decimal, contracts: Decimal, price: Decimal) -> Deci
     return coefficient * contracts * price * (ONE - price)
 
 
-def _us_tier(rates: Rates, tier: int | str | None, volume_30d: Number | None) -> tuple[Decimal, str]:
-    us = rates.polymarket_us
+def _us_tier(
+    us: UsPeriod, tier: int | str | None, volume_30d: Number | None, first_change: datetime | None
+) -> tuple[Decimal, str]:
     if tier is not None and volume_30d is not None:
         raise ValueError("give either tier or volume_30d, not both")
     if volume_30d is not None:
@@ -168,6 +169,15 @@ def _us_tier(rates: Rates, tier: int | str | None, volume_30d: Number | None) ->
         return first.theta, f"{first.label} (default: the highest coefficient)"
     if isinstance(tier, str) and tier.strip().lower() in ("new", "new-account", "new_account"):
         return us.new_account_theta, f"New account ({us.new_account_note})"
+    if isinstance(tier, str) and tier.strip().lower() == "api":
+        if us.api_theta is None:
+            when = (
+                f" before {_utc_text(first_change)}"
+                if first_change is not None and us.effective is None
+                else ""
+            )
+            raise ValueError(f"the rates file has no separate Polymarket US API rate for orders{when}")
+        return us.api_theta, "API (flat, any volume)"
     try:
         n = int(str(tier).strip().lower().removeprefix("tier").removeprefix("t").strip())
     except ValueError:
@@ -175,7 +185,9 @@ def _us_tier(rates: Rates, tier: int | str | None, volume_30d: Number | None) ->
     for t in us.tiers:
         if t.number == n:
             return t.theta, t.label
-    valid = ", ".join([str(t.number) for t in us.tiers] + ["new"])
+    valid = ", ".join(
+        [str(t.number) for t in us.tiers] + ["new"] + (["api"] if us.api_theta is not None else [])
+    )
     raise ValueError(f"unknown Polymarket US tier {tier!r}; use one of: {valid}")
 
 
@@ -201,11 +213,16 @@ def _global_category(period: GlobalPeriod, category: str | None) -> tuple[str, D
     raise ValueError(f"unknown polymarket.com category {category!r}; use one of: {', '.join(cats)}")
 
 
-def _period_label(rates: Rates, period: GlobalPeriod) -> str:
-    if period.effective is not None:
-        return f"from {_utc_text(period.effective)}"
-    first = rates.polymarket_global.schedule[0].effective if rates.polymarket_global.schedule else None
+def _period_label(effective: datetime | None, first: datetime | None) -> str:
+    """``from <effective>`` for a dated period, ``before <first change>`` for the rates before it."""
+    if effective is not None:
+        return f"from {_utc_text(effective)}"
     return f"before {_utc_text(first)}" if first is not None else "current"
+
+
+# Platforms whose rates file can hold dated changes (``schedule``), picked with ``at=``.
+_DATED: tuple[Platform, ...] = ("polymarket", "polymarket-us")
+_AT_KALSHI = "at only applies to polymarket and polymarket-us; Kalshi has one rate set"
 
 
 # Smallest order size step per platform (official docs):
@@ -257,9 +274,13 @@ def fee(
       ``KalshiSeries``: M and whether makers pay come from Kalshi's per-series
       ``fee_type`` and ``fee_multiplier`` (``kalshi_series.json``). Give either
       ``series`` or ``multiplier``.
-    * ``polymarket-us``: ``tier`` is 1-4 or ``"new"`` (first 7 days), or give
-      ``volume_30d`` (trailing 30-day taker volume in USD). Default: Tier 1.
-      Makers pay no fee.
+    * ``polymarket-us``: ``tier`` is 1-4, ``"new"`` (first 7 days) or ``"api"`` (orders
+      placed through the API, a flat coefficient from 2026-11-26 02:45 UTC), or give
+      ``volume_30d`` (trailing 30-day taker volume in USD). Default: Tier 1, the highest
+      coefficient. Makers pay no fee. ``at`` is the order time (default: now) and picks the
+      tiers in force then (from 2026-11-26 02:45 UTC: 0.11 / 0.10 / 0.09 / 0.0695). Polymarket
+      US sets the fee coefficient when an order is inserted, so for an order that rests across
+      a change pass the time it was placed.
     * ``polymarket`` (polymarket.com): ``category`` is required. Makers pay no fee.
       ``at`` is the fill time (default: now). The rates file can hold dated changes
       (``schedule``): a fill before a change's effective time uses the older rates, a fill
@@ -287,10 +308,8 @@ def fee(
         raise ValueError("series only applies to kalshi")
     if key != "polymarket" and category is not None:
         raise ValueError("category only applies to polymarket (polymarket.com)")
-    if key != "polymarket" and at is not None:
-        raise ValueError(
-            "at only applies to polymarket (polymarket.com); the other platforms have one rate set"
-        )
+    if key == "kalshi" and at is not None:
+        raise ValueError(_AT_KALSHI)
 
     role: Literal["taker", "maker"] = "maker" if maker else "taker"
     details: dict[str, str] = {}
@@ -340,15 +359,21 @@ def fee(
         rounding, formula, source, as_of = k.rounding, k.formula, k.source_url, k.as_of
     elif key == "polymarket-us":
         us = r.polymarket_us
-        theta, label = _us_tier(r, tier, volume_30d)
+        when = _when(at)
+        us_period = us.period_at(when)
+        first_us = us.schedule[0].effective if us.schedule else None
+        theta, label = _us_tier(us_period, tier, volume_30d, first_us)
         details["tier"] = label
         details["theta"] = str(theta)
+        details["order_time"] = when.isoformat().replace("+00:00", "Z")
+        details["rate_period"] = _period_label(us_period.effective, first_us)
         if maker:
             coefficient = Decimal(0)
             notes.append(f"Makers: {us.makers}. Maker rebates are not modelled.")
         else:
             coefficient = theta
-        rounding, formula, source, as_of = us.rounding, us.formula, us.source_url, us.as_of
+        rounding, formula = us.rounding, us.formula
+        source, as_of = us_period.source_url, us_period.as_of or us.as_of
     else:
         g = r.polymarket_global
         when = _when(at)
@@ -357,7 +382,8 @@ def fee(
         details["category"] = cat
         details["category_rate"] = str(rate)
         details["fill_time"] = when.isoformat().replace("+00:00", "Z")
-        details["rate_period"] = _period_label(r, period)
+        first = g.schedule[0].effective if g.schedule else None
+        details["rate_period"] = _period_label(period.effective, first)
         if cat_note:
             notes.append(cat_note)
         if maker:
@@ -435,11 +461,11 @@ def break_even(
     Opens ``contracts`` at ``price`` (``side="buy"`` buys, ``"sell"`` sells) and closes
     them at a later price on the ``tick`` grid, paying the fee on both orders with the
     same role and options. Returns the first exit price where
-    proceeds − cost − entry fee − exit fee > 0. On polymarket.com both orders use the rates
-    in force at ``at`` (default: now).
+    proceeds − cost − entry fee − exit fee > 0. On polymarket.com and Polymarket US both
+    orders use the rates in force at ``at`` (default: now).
     """
     r = rates if rates is not None else default_rates()
-    if at is None and platform_key(platform) == "polymarket":
+    if at is None and platform_key(platform) in _DATED:
         at = _now()
     t = _num(tick, "tick")
     if t <= 0:
@@ -498,7 +524,7 @@ def break_even(
 
 FillInput = tuple[Number, Number] | Mapping[str, object]
 """A fill: ``(price, contracts)`` or a mapping with ``price``, ``contracts`` and optionally ``maker``
-and ``at`` (fill time, polymarket.com only)."""
+and ``at`` (fill time on polymarket.com, order time on Polymarket US; not Kalshi)."""
 
 SIX_DP = Decimal("0.000001")
 
@@ -622,21 +648,20 @@ def fill_fees(
 
     polymarket.com: each fill uses the rates in force at its own ``at`` (from the mapping), else
     the ``at`` argument, else now. Fills of one order on both sides of a dated change are
-    therefore priced with the old and the new rates respectively.
+    therefore priced with the old and the new rates respectively. Polymarket US works the same
+    way, with ``at`` the order time (the coefficient is set when an order is inserted).
     """
     r = rates if rates is not None else default_rates()
     key = platform_key(platform)
     accumulate = same_order and key == "kalshi"
-    if at is not None and key != "polymarket":
-        raise ValueError(
-            "at only applies to polymarket (polymarket.com); the other platforms have one rate set"
-        )
+    if at is not None and key == "kalshi":
+        raise ValueError(_AT_KALSHI)
     results: list[FeeResult] = []
     for i, item in enumerate(fills):
         price, contracts, fill_maker, fill_at = _fill(item, i)
-        if fill_at is not None and key != "polymarket":
-            raise ValueError(f"fill {i}: 'at' only applies to polymarket (polymarket.com)")
-        if key == "polymarket" and fill_at is None:
+        if fill_at is not None and key == "kalshi":
+            raise ValueError(f"fill {i}: {_AT_KALSHI}")
+        if key in _DATED and fill_at is None:
             fill_at = at if at is not None else _now()
         try:
             results.append(

@@ -226,14 +226,16 @@ class FillFeesTest(unittest.TestCase):
         self.assertEqual(r.fees, (D("0.875"), D("0.2188")))
 
     def test_other_platforms_round_each_fill(self) -> None:
-        # Polymarket US rounds each fill to the cent: 0.095 × 1 × 0.25 = 0.02375 -> 0.02.
-        r = fill_fees("polymarket-us", [("0.5", 1)] * 4)
-        self.assertEqual(r.fee, D("0.08"))
-        self.assertEqual(fee("polymarket-us", "0.5", 4).fee, D("0.10"))
+        # Polymarket US rounds each fill to the cent: Tier 1 from 2026-11-26 02:45 UTC,
+        # 0.11 × 1 × 0.25 = 0.0275 -> 0.03, four times; one fill of 4 is 0.11.
+        at = "2026-11-26T02:45Z"
+        r = fill_fees("polymarket-us", [("0.5", 1)] * 4, at=at)
+        self.assertEqual(r.fee, D("0.12"))
+        self.assertEqual(fee("polymarket-us", "0.5", 4, at=at).fee, D("0.11"))
         # No documented refund outside Kalshi: same_order has no effect there.
         self.assertFalse(r.same_order)
         self.assertEqual(r.rebates, (D(0),) * 4)
-        self.assertEqual(r, fill_fees("polymarket-us", [("0.5", 1)] * 4, same_order=False))
+        self.assertEqual(r, fill_fees("polymarket-us", [("0.5", 1)] * 4, same_order=False, at=at))
         g = fill_fees("polymarket", [("0.25", 10), ("0.26", 5)], category="Crypto")
         self.assertEqual(g.platform_name, "polymarket.com")
 
