@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-01)
+
+Fee rounding for multi-fill Polymarket US orders and for Kalshi sells and fractional contracts,
+checked against the platforms' docs (#9).
+
+- **Breaking: `fill_fees()` on Polymarket US with `same_order=True` (the default) raises
+  `ValueError` for fills with different order times (`at`).** Fills with different order times
+  are different orders, because the coefficient is set when an order is inserted. In 0.4.0 such
+  fills were accepted. Pass `same_order=False` to get the 0.4.0 result:
+
+  ```python
+  fills = [
+      {"price": "0.5", "contracts": 100, "at": "2026-11-25T20:00Z"},  # before the 26/11 tiers
+      {"price": "0.5", "contracts": 100, "at": "2026-11-26T08:00Z"},  # after
+  ]
+  fill_fees("polymarket-us", fills)  # 0.5.0: ValueError
+  fill_fees("polymarket-us", fills, same_order=False).fees  # (Decimal('2.38'), Decimal('2.75'))
+  ```
 
 - `fill_fees()` on Polymarket US: with `same_order=True` (the default) the fills are one
   aggressive order, and the order's total is capped at the banker's rounding of the cumulative
@@ -9,8 +26,6 @@
   cut shows in `rebates`. Four 1-contract Tier 1 fills at $0.50 now cost $0.11, as one fill of 4,
   not $0.12. `same_order=False` keeps rounding each fill on its own. Before, Polymarket US
   ignored `same_order` (#9).
-- `fill_fees()` on Polymarket US with `same_order=True` raises `ValueError` for fills with
-  different order times (`at`): they are different orders. Pass `same_order=False`.
 - `fill_fees()` takes "now" once for all fills without `at`, not once per fill.
 - Kalshi: `contracts` may be fractional in steps of 0.01, as markets with fractional trading
   accept ([Fixed-Point Representation](https://docs.kalshi.com/getting_started/fixed_point_migration)).
