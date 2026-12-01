@@ -38,20 +38,45 @@ class ReadmeTest(unittest.TestCase):
             if latest
             else f"polymarket.com {g.as_of}"
         )
-        self.assertIn(
-            f"Rates current as of: Kalshi {r.kalshi.as_of} (fee schedule {r.kalshi.version}), "
-            f"Polymarket US {r.polymarket_us.as_of},\n{pm}.",
-            self.text,
+        # Polymarket US in the same form: the latest dated period, then the date of the rates before it.
+        us = r.polymarket_us
+        us_latest = us.schedule[-1] if us.schedule else None
+        us_text = (
+            f"Polymarket US {us_latest.as_of} (in force from {us_latest.effective:%Y-%m-%d %H:%M} UTC; "
+            f"earlier orders use the rates as of\n{us.as_of})"
+            if us_latest
+            else f"Polymarket US {us.as_of}"
         )
-        for as_of in (r.kalshi.as_of, r.polymarket_us.as_of, g.as_of, *(p.as_of for p in g.schedule)):
+        kalshi = f"Kalshi {r.kalshi.as_of} (fee schedule {r.kalshi.version})"
+        self.assertIn(f"Rates current as of: {kalshi}, {us_text},\n{pm}.", self.text)
+        dates = [r.kalshi.as_of, us.as_of, g.as_of]
+        dates += [p.as_of for p in g.schedule] + [p.as_of for p in us.schedule]
+        for as_of in dates:
             self.assertIn(f"| {as_of} |", self.text)
+
+    def test_sources_rows_per_polymarket_us_period(self) -> None:
+        us = load_rates().polymarket_us
+        if not us.schedule:
+            self.assertIn(f"| Polymarket US | <{us.source_url}> | {us.as_of} |", self.text)
+            return
+        first = us.schedule[0].effective
+        self.assertIn(
+            f"| Polymarket US before {first:%Y-%m-%d %H:%M} UTC | <{us.source_url}> | {us.as_of} |", self.text
+        )
+        for p in us.schedule:
+            row = f"| Polymarket US from {p.effective:%Y-%m-%d %H:%M} UTC | <{p.source_url}> | {p.as_of} |"
+            self.assertIn(row, self.text)
 
     def test_cli_examples(self) -> None:
         examples = [
             ("kalshi --price 0.50 --contracts 100", "Kalshi taker fee: $1.75 (3.50% of trade value at 50¢)"),
             (
-                "polymarket-us --price 0.50 --contracts 100",
-                "Polymarket US taker fee: $2.38 (4.76% of trade value at 50¢)",
+                "polymarket-us --price 0.50 --contracts 100 --at 2026-11-26T08:00Z",
+                "Polymarket US taker fee: $2.75 (5.50% of trade value at 50¢)",
+            ),
+            (
+                "polymarket-us --price 0.50 --contracts 100 --tier api --at 2026-11-26T08:00Z",
+                "Polymarket US taker fee: $1.74 (3.48% of trade value at 50¢)",
             ),
             (
                 "polymarket --price 0.25 --contracts 100 --category Crypto --at 2026-11-20T12:00Z",
@@ -89,6 +114,16 @@ class ReadmeTest(unittest.TestCase):
         for expr, expected in found:
             with self.subTest(expr=expr):
                 self.assertEqual(eval(expr, {"fee": fee}), Decimal(expected))
+
+    def test_coefficient_examples(self) -> None:
+        """Every `fee(...).coefficient  # Decimal('x')` line in the README runs and gives x."""
+        pattern = re.compile(r"^(fee\(.*\)\.coefficient)\s+# Decimal\('([0-9.]+)'\)", re.M)
+        found = pattern.findall(self.text)
+        self.assertGreaterEqual(len(found), 3)
+        for expr, expected in found:
+            with self.subTest(expr=expr):
+                self.assertEqual(eval(expr, {"fee": fee}), Decimal(expected))
+        self.assertIn("https://docs.polymarket.us/fees", self.text)
 
     def test_fill_fees_examples(self) -> None:
         """Every `fill_fees(...).fee  # Decimal('x')` line in the README runs and gives x."""

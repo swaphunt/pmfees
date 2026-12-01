@@ -125,12 +125,29 @@ class PolymarketGlobal:
 
 
 @dataclass(frozen=True)
+class UsPeriod:
+    """Polymarket US taker tiers in force from ``effective`` (None: before the first dated change)."""
+
+    effective: datetime | None
+    source_url: str
+    as_of: str
+    tiers: tuple[UsTier, ...]
+    new_account_theta: Decimal
+    new_account_note: str
+    api_theta: Decimal | None = None
+    """Flat taker coefficient for orders placed through the API (None: no separate API rate)."""
+    notes: tuple[str, ...] = ()
+    summary: str = ""
+
+
+@dataclass(frozen=True)
 class PolymarketUS:
     name: str
     source_url: str
     effective: str
     formula: str
     tiers: tuple[UsTier, ...]
+    """Tiers before the first entry in ``schedule`` (or always, when there is none)."""
     new_account_theta: Decimal
     new_account_note: str
     makers: str
@@ -138,6 +155,28 @@ class PolymarketUS:
     notes: tuple[str, ...]
     as_of: str = ""
     """Date these rates were last checked against ``source_url``."""
+    schedule: tuple[UsPeriod, ...] = ()
+    """Dated changes, oldest first: an order at or after ``effective`` uses that period."""
+
+    @property
+    def base_period(self) -> UsPeriod:
+        return UsPeriod(
+            effective=None,
+            source_url=self.source_url,
+            as_of=self.as_of,
+            tiers=self.tiers,
+            new_account_theta=self.new_account_theta,
+            new_account_note=self.new_account_note,
+            notes=self.notes,
+        )
+
+    def period_at(self, when: datetime) -> UsPeriod:
+        """The tiers in force at ``when`` (timezone-aware)."""
+        current = self.base_period
+        for period in self.schedule:
+            if period.effective is not None and when >= period.effective:
+                current = period
+        return current
 
 
 @dataclass(frozen=True)
@@ -241,6 +280,51 @@ def _schedule(raw: Any) -> tuple[GlobalPeriod, ...]:
     return tuple(periods)
 
 
+def _us_tiers(raw: Any, where: str) -> tuple[UsTier, ...]:
+    tiers: list[UsTier] = []
+    for i, t in enumerate(raw or (), start=1):
+        w = f"{where}[{i - 1}]"
+        below = _get(t, "below", w)
+        b = None if below is None else _dec(below, w)
+        if tiers and (tiers[-1].below is None or (b is not None and b <= tiers[-1].below)):
+            raise RatesError(f"{w}: tiers must be ordered by volume")
+        tiers.append(UsTier(number=i, below=b, theta=_dec(_get(t, "theta", w), w)))
+    if not tiers or tiers[-1].below is not None:
+        raise RatesError(f"{where}: the last tier must have below = null")
+    return tuple(tiers)
+
+
+def _us_schedule(raw: Any, new_account_theta: Decimal, new_account_note: str) -> tuple[UsPeriod, ...]:
+    periods: list[UsPeriod] = []
+    for i, e in enumerate(raw or ()):
+        w = f"polymarket_us.schedule[{i}]"
+        when = _effective(_get(e, "effective", w), f"{w}.effective")
+        if periods and periods[-1].effective is not None and when <= periods[-1].effective:
+            raise RatesError(f"{w}: schedule must be ordered by effective time")
+        # A period without its own new_accounts keeps the earlier rule (the file says so in its notes).
+        note = str(e["new_accounts"]) if "new_accounts" in e else new_account_note
+        api = e.get("api_taker_theta")
+        periods.append(
+            UsPeriod(
+                effective=when,
+                source_url=str(_get(e, "source_url", w)),
+                as_of=str(e.get("as_of", "")),
+                tiers=_us_tiers(_get(e, "taker_tiers_30d_volume_usd", w), f"{w}.taker_tiers_30d_volume_usd"),
+                new_account_theta=(
+                    _new_account_theta(note, f"{w}.new_accounts")
+                    if "new_accounts" in e
+                    else new_account_theta
+                ),
+                new_account_note=note,
+                api_theta=None if api is None else _dec(api, f"{w}.api_taker_theta"),
+                notes=tuple(e.get("notes", ())),
+                summary=str(e.get("summary", "")),
+            )
+        )
+        new_account_theta, new_account_note = periods[-1].new_account_theta, note
+    return tuple(periods)
+
+
 def _rounding(obj: dict[str, Any], where: str) -> Rounding:
     mode = _get(obj, "mode", where)
     if mode not in _ROUNDING_MODES:
@@ -270,22 +354,11 @@ def parse_rates(data: dict[str, Any], path: str = "<memory>") -> Rates:
     us = _get(data, "polymarket_us", "root")
     k = _get(data, "kalshi", "root")
 
-    tiers: list[UsTier] = []
-    raw_tiers = _get(us, "taker_tiers_30d_volume_usd", "polymarket_us")
-    for i, t in enumerate(raw_tiers, start=1):
-        where = f"polymarket_us.taker_tiers_30d_volume_usd[{i - 1}]"
-        below = _get(t, "below", where)
-        tiers.append(
-            UsTier(
-                number=i,
-                below=None if below is None else _dec(below, where),
-                theta=_dec(_get(t, "theta", where), where),
-            )
-        )
-    if not tiers or tiers[-1].below is not None:
-        raise RatesError("polymarket_us: the last tier must have below = null")
-
+    tiers = _us_tiers(
+        _get(us, "taker_tiers_30d_volume_usd", "polymarket_us"), "polymarket_us.taker_tiers_30d_volume_usd"
+    )
     new_accounts = str(_get(us, "new_accounts", "polymarket_us"))
+    new_account_theta = _new_account_theta(new_accounts, "polymarket_us.new_accounts")
     rounding_k = _get(k, "rounding", "kalshi")
     as_of = str(_get(data, "as_of", "root"))
 
@@ -314,13 +387,14 @@ def parse_rates(data: dict[str, Any], path: str = "<memory>") -> Rates:
             source_url=str(_get(us, "source_url", "polymarket_us")),
             effective=str(us.get("effective", "")),
             formula=str(_get(us, "formula", "polymarket_us")),
-            tiers=tuple(tiers),
-            new_account_theta=_new_account_theta(new_accounts, "polymarket_us.new_accounts"),
+            tiers=tiers,
+            new_account_theta=new_account_theta,
             new_account_note=new_accounts,
             makers=str(us.get("makers", "")),
             rounding=_rounding(_get(us, "rounding", "polymarket_us"), "polymarket_us.rounding"),
             notes=tuple(us.get("notes", ())),
             as_of=str(us.get("as_of") or as_of),
+            schedule=_us_schedule(us.get("schedule"), new_account_theta, new_accounts),
         ),
         kalshi=Kalshi(
             name=str(_get(k, "name", "kalshi")),

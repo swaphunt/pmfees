@@ -17,9 +17,12 @@ Exact trading fees for the prediction market platforms **Kalshi**, **Polymarket 
   from the standard, looked up by series, event or market ticker.
 - polymarket.com's fee and rebate changes from 2026-11-20 23:59 UTC: every fill is priced with the
   rates in force at its own time, plus the new taker and maker rebate tiers on weighted volume.
+- Polymarket US's taker tiers from 2026-11-26 02:45 UTC (09:45 PM ET on November 25), including the
+  flat rate for API orders: every order is priced with the tiers in force at its own time.
 - No dependencies outside the Python standard library. Typed (`py.typed`).
 
-Rates current as of: Kalshi 2026-11-10 (fee schedule 7.7.26), Polymarket US 2026-11-15,
+Rates current as of: Kalshi 2026-11-10 (fee schedule 7.7.26), Polymarket US 2026-11-30 (in force from 2026-11-26 02:45 UTC; earlier orders use the rates as of
+2026-11-15),
 polymarket.com 2026-11-17 (in force from 2026-11-20 23:59 UTC; earlier fills use the rates as of
 2026-11-08). Each platform's date and source are in the rates file and in every result.
 Kalshi series list as of 2026-11-14.
@@ -58,9 +61,13 @@ Kalshi taker fee: $1.75 (3.50% of trade value at 50¢)
 More examples:
 
 ```bash
-# Polymarket US, Tier 1 (under $10,000 of 30-day taker volume, the default)
-pmfees polymarket-us --price 0.50 --contracts 100
-# -> Polymarket US taker fee: $2.38 (4.76% of trade value at 50¢)   [0.095 × 100 × 0.5 × 0.5 = 2.375]
+# Polymarket US, Tier 1 (under $10,000 of 30-day taker volume, the default); without --at the time is now
+pmfees polymarket-us --price 0.50 --contracts 100 --at 2026-11-26T08:00Z
+# -> Polymarket US taker fee: $2.75 (5.50% of trade value at 50¢)   [0.11 × 100 × 0.5 × 0.5 = 2.75]
+
+# The same order placed through the API (flat 0.0695 from 2026-11-26 02:45 UTC)
+pmfees polymarket-us --price 0.50 --contracts 100 --tier api --at 2026-11-26T08:00Z
+# -> Polymarket US taker fee: $1.74 (3.48% of trade value at 50¢)
 
 # polymarket.com, Crypto category, a fill before the change on 2026-11-20 23:59 UTC
 pmfees polymarket --price 0.25 --contracts 100 --category Crypto --at 2026-11-20T12:00Z
@@ -89,10 +96,10 @@ Options:
 | `--maker` | all | Maker order. Kalshi: maker rate 0.0175 with M default 0, so pass `--multiplier 1` (or `--series`) on markets with maker fees. Polymarket US and polymarket.com: makers pay no fee |
 | `--multiplier` | kalshi | Fee multiplier M (default 1 for takers, 0 for makers) |
 | `--series` | kalshi | Series, event or market ticker (e.g. `KXMLBGAME`): M and maker fees from the series list. Instead of `--multiplier` |
-| `--tier 1-4\|new` | polymarket-us | Taker tier, or `new` for the first 7 days of a new account (default 1) |
+| `--tier 1-4\|new\|api` | polymarket-us | Taker tier, `new` for the first 7 days of a new account, or `api` for orders placed through the API (from 2026-11-26 02:45 UTC; default 1) |
 | `--volume` | polymarket-us | Trailing 30-day taker volume in USD; picks the tier for you |
 | `--category` | polymarket | Market category, e.g. `Crypto`, `Sports`, `Politics`, from 2026-11-20 23:59 UTC also `Politics (elections)` and `Crypto (BTC 5m/15m up/down)` (required) |
-| `--at` | polymarket | Fill time, ISO 8601 with an offset (`2026-11-21T08:00Z`); picks the rates in force then (default: now) |
+| `--at` | polymarket, polymarket-us | Fill time (polymarket.com) or order time (Polymarket US), ISO 8601 with an offset (`2026-11-21T08:00Z`); picks the rates in force then (default: now) |
 | `--break-even`, `--tick` | all | Also print the break-even move (price step, default 0.01) |
 | `--json` | all | Machine-readable output |
 | `--rates PATH` | all | Use an updated rates file |
@@ -115,6 +122,8 @@ r.breakdown()  # dict of strings: coefficient, rounding, formula, source_url, ra
 
 fee("polymarket-us", 0.10, 1000, "buy", tier=4).fee  # Decimal('6.26')
 fee("polymarket-us", 0.10, 1000, volume_30d=12_500).fee  # Tier 2
+fee("polymarket-us", 0.50, 100, at="2026-11-26T08:00Z").fee  # Decimal('2.75')
+fee("polymarket-us", 0.50, 100, tier="api", at="2026-11-26T08:00Z").fee  # Decimal('1.74')
 fee("polymarket", 0.25, 100, category="Crypto", at="2026-11-20T12:00Z").fee  # Decimal('1.31250')
 fee("polymarket", 0.25, 100, category="Crypto", at="2026-11-21T00:00Z").fee  # Decimal('0.18750')
 fee("kalshi", 0.50, 1).fee  # Decimal('0.0175')  centicent rounding, not $0.02
@@ -122,7 +131,7 @@ fee("kalshi", 0.50, 100, maker=True).fee  # Decimal('0.0000')  maker M defaults 
 fee("kalshi", 0.50, 100, maker=True, multiplier=1).fee  # Decimal('0.4375')
 fee("kalshi", 0.50, 100, multiplier=0.5).fee  # Decimal('0.8750')
 
-b = break_even("polymarket-us", 0.40, 500, tier=2)
+b = break_even("polymarket-us", 0.40, 500, tier=2, at="2026-11-26T08:00Z")
 b.exit_price, b.move_cents  # (Decimal('0.45'), Decimal('5.00'))
 ```
 
@@ -184,6 +193,40 @@ polymarket_rebate("maker", 100, weighted_volume_30d=2_500_000, at=t).rebate  # D
 Rebates before the change (category multipliers, Bronze/Silver, daily maker rebate pools) are not
 modelled: `polymarket_rebate()` raises for an earlier `at`. Polymarket documents no rounding for
 rebates, so the amount is exact.
+
+## Polymarket US from 2026-11-26 02:45 UTC
+
+Polymarket US raised its taker tiers for app and web traders and gave API traders a flat
+coefficient, for all accounts from **09:45 PM ET on Wednesday, November 25, 2026**
+(2026-11-26 02:45 UTC; [Fee Schedule](https://docs.polymarket.us/fees)). The formula stays
+`Θ × C × p × (1 − p)`, rounded to the cent.
+
+The rates file holds both sets (`polymarket_us.schedule`), and `fee()`, `fill_fees()` and
+`break_even()` take `at=` for Polymarket US as for polymarket.com (default now). Polymarket US sets
+the fee coefficient when an order is inserted, so for an order that rests across a change, pass the
+time it was placed.
+
+| Taker tier | Trailing 30-day taker volume | Before | From 2026-11-26 02:45 UTC |
+|---|---|---|---|
+| Tier 1 (`tier=1`, the default) | Below $10,000 | 0.095 | 0.11 |
+| Tier 2 | $10,000 to less than $50,000 | 0.085 | 0.10 |
+| Tier 3 | $50,000 to less than $250,000 | 0.075 | 0.09 |
+| Tier 4 | $250,000 or more | 0.0695 | 0.0695 |
+| API orders (`tier="api"`) | Any | (no separate rate) | 0.0695 |
+| New accounts (`tier="new"`) | First 7 days | 0.0695 | 0.0695 |
+
+`volume_30d=` picks the tier from the volume you pass. For days 8 to 30 of a new account,
+Polymarket US uses the higher of the first-7-day volume × 30/7 and the trailing 30-day volume, so
+pass that number. Rebates (maker rebate tiers, and the taker rebate program for API orders) are not
+modelled; `fee()` gives the fee before any rebate.
+
+```python
+from pmfees import fee
+
+fee("polymarket-us", 0.50, 100, at="2026-11-26T02:44Z").coefficient  # Decimal('0.095')
+fee("polymarket-us", 0.50, 100, at="2026-11-26T02:45Z").coefficient  # Decimal('0.11')
+fee("polymarket-us", 0.50, 100, volume_30d=60_000, at="2026-11-26T08:00Z").coefficient  # Decimal('0.09')
+```
 
 ## Kalshi: centicent rounding and the multiplier
 
@@ -295,14 +338,15 @@ rebate and net fee as strings, ready for JSON.
 | Platform | Taker fee | Rounding |
 |---|---|---|
 | Kalshi | M × 0.07 × C × P × (1 − P), M default 1; maker M × 0.0175 × C × P × (1 − P), M default 0 | Up, so that fee + position cost is a whole centicent ($0.0001) |
-| Polymarket US | Θ × C × p × (1 − p), Θ by 30-day taker volume: 0.095 (< $10K), 0.085 (< $50K), 0.075 (< $250K), 0.0695 ($250K+); new accounts 0.0695 for the first 7 days | Nearest cent, half to even |
+| Polymarket US before 2026-11-26 02:45 UTC | Θ × C × p × (1 − p), Θ by 30-day taker volume: 0.095 (< $10K), 0.085 (< $50K), 0.075 (< $250K), 0.0695 ($250K+); new accounts 0.0695 for the first 7 days | Nearest cent, half to even |
+| Polymarket US from 2026-11-26 02:45 UTC | Θ × C × p × (1 − p), Θ by 30-day taker volume: 0.11 (< $10K), 0.10 (< $50K), 0.09 (< $250K), 0.0695 ($250K+); API orders 0.0695 at any volume; new accounts 0.0695 for the first 7 days | Nearest cent, half to even |
 | polymarket.com before 2026-11-20 23:59 UTC | C × rate × p × (1 − p), rate by category (Crypto 0.07; Sports, Economics, Culture, Weather, Other, Combos 0.05; Finance, Politics, Mentions, Tech 0.04; Geopolitics 0) | 5 decimals |
 | polymarket.com from 2026-11-20 23:59 UTC | C × rate × p × (1 − p) (Sports, Finance, Tech, Politics elections, Combos, Other, Crypto BTC 5m/15m up/down 0.05; Crypto, Politics, Economics, Culture, Weather, Mentions 0.01; Geopolitics 0) | 5 decimals |
 
 The numbers in this table are for reading only. The code takes every rate, tier, multiplier and
 rounding rule (including Kalshi's fee + position cost basis) from `prediction_market_fees.json`.
 
-Not modelled: Polymarket US combo fees and maker rebates, polymarket.com rebate programs before
+Not modelled: Polymarket US combo fees and rebates, polymarket.com rebate programs before
 2026-11-20 23:59 UTC, polymarket.com per-market `feeSchedule` exceptions, and Kalshi's `flat` fee type
 (Specific Trading Fees Table; no series used it on 2026-11-14). Kalshi's per-series multipliers
 are in `kalshi_series.json` (see above). Check the market when it matters.
@@ -313,7 +357,8 @@ are in `kalshi_series.json` (see above). Check the market when it matters.
 |---|---|---|
 | Kalshi | <https://kalshi.com/docs/kalshi-fee-schedule.pdf> (version 7.7.26) | 2026-11-10 |
 | Kalshi series | <https://external-api.kalshi.com/trade-api/v2/series> (`fee_type`, `fee_multiplier`) | 2026-11-14 |
-| Polymarket US | <https://docs.polymarket.us/fees> | 2026-11-15 |
+| Polymarket US before 2026-11-26 02:45 UTC | <https://docs.polymarket.us/fees> | 2026-11-15 |
+| Polymarket US from 2026-11-26 02:45 UTC | <https://docs.polymarket.us/fees> | 2026-11-30 |
 | polymarket.com before 2026-11-20 23:59 UTC | <https://docs.polymarket.com/trading/fees> | 2026-11-08 |
 | polymarket.com from 2026-11-20 23:59 UTC | <https://docs.polymarket.com/programs/fee-and-rebate-changes-november-2026> | 2026-11-17 |
 

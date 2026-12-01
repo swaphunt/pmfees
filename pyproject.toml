@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pmfees"
-version = "0.3.1"
+version = "0.4.0"
 description = "Exact trading fees for Kalshi, Polymarket US and polymarket.com, with a CLI and break-even helper."
 readme = "README.md"
 license = "MIT"
