@@ -177,7 +177,7 @@
     "schedule": [
       {
         "effective": "2026-11-26T02:45:00Z",
-        "as_of": "2026-11-30",
+        "as_of": "2026-12-07",
         "source_url": "https://docs.polymarket.us/fees",
         "summary": "Effective exchange-wide from 09:45 PM ET, Wednesday, November 25, 2026: new taker tiers for app and web traders, and a flat taker coefficient for API traders.",
         "taker_tiers_30d_volume_usd": [
@@ -201,7 +201,8 @@
         "api_taker_theta": 0.0695,
         "notes": [
           "API traders: a flat taker coefficient of 0.0695 on all API taker trades, with no minimum volume requirement.",
-          "The tier sets Θ in both the standard and the combo taker fee formula. New accounts still pay Θ = 0.0695 for their first 7 days."
+          "The tier sets Θ in both the standard and the combo taker fee formula. New accounts still pay Θ = 0.0695 for their first 7 days.",
+          "Deposit fees (charged on funding, not on trades; not modelled in the calculator): on deposits made on or after December 1, 2026, 2.00% by debit or credit card (including Apple Pay), PayPal or Cash App Pay (once it is available) and 0.05% by stablecoin, deducted from the deposit amount. The fee is waived on each Participant's first deposit. Source: docs.polymarket.us/fees, section Deposit Fees (seen 2026-12-07)."
         ]
       }
     ]
@@ -226,7 +227,7 @@
       "basis": "fee_plus_position_cost",
       "source_url": "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
       "version": "7.7.26",
-      "note": "Kalshi rounds the fee up so that fee plus position cost (contracts × price) is a whole centicent ($0.0001), per the fee schedule (7.7.26, p. 2). Accounts cleared through a broker (FCM) keep balances in whole cents, so there the fee rounds to the cent.",
+      "note": "Kalshi rounds the fee up so that fee plus position cost (contracts × price) is a whole centicent ($0.0001), per the fee schedule (7.7.26, p. 2). That is the rule for direct members, which the calculator uses. Kalshi's fee rounding docs: \"If you opened your individual trading account directly on the Kalshi app or website, you’re a direct member. Your balance is rounded to $0.0001 after each fill, including when you trade through the API.\" Accounts cleared through a broker (FCM) are not direct members: \"Non-direct member balances are aligned to $0.01 (1c)\", so there the fee rounds to the cent (docs seen 2026-12-07).",
       "broker_source_url": "https://docs.kalshi.com/getting_started/fee_rounding.md"
     },
     "notes": [
