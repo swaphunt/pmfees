@@ -49,7 +49,10 @@ class UsScheduleTest(unittest.TestCase):
         self.assertEqual(period.api_theta, D("0.0695"))
         self.assertEqual(period.new_account_theta, D("0.0695"))
         self.assertEqual(period.source_url, "https://docs.polymarket.us/fees")
-        self.assertEqual(period.as_of, "2026-11-30")
+        # as_of is the date the source was last checked and moves with each rates update,
+        # so it is not pinned here; it can never predate the period it describes.
+        self.assertRegex(period.as_of, r"^\d{4}-\d{2}-\d{2}$")
+        self.assertGreaterEqual(period.as_of, f"{EFFECTIVE:%Y-%m-%d}")
 
     def test_effective_time_is_945_pm_eastern(self) -> None:
         # 09:45 PM EST (UTC−5) on 2026-11-25 is 02:45 UTC on 2026-11-26.
@@ -66,7 +69,10 @@ class UsScheduleTest(unittest.TestCase):
         self.assertEqual(old.details["rate_period"], "before 2026-11-26 02:45 UTC")
         self.assertEqual(new.details["rate_period"], "from 2026-11-26 02:45 UTC")
         self.assertEqual(new.details["order_time"], "2026-11-26T02:45:00Z")
-        self.assertEqual((old.rates_as_of, new.rates_as_of), ("2026-11-15", "2026-11-30"))
+        # Each result carries the as_of of the period it was priced with, as the rates file has it.
+        self.assertEqual(old.rates_as_of, RATES.polymarket_us.period_at(BEFORE).as_of)
+        self.assertEqual(new.rates_as_of, RATES.polymarket_us.period_at(AFTER).as_of)
+        self.assertGreaterEqual(new.rates_as_of, f"{EFFECTIVE:%Y-%m-%d}")
 
     def test_tiers_by_number(self) -> None:
         for number, (_below, theta) in enumerate(NEW_TIERS, start=1):
