@@ -5,6 +5,33 @@
 Exact trading fees for the prediction market platforms **Kalshi**, **Polymarket US** and
 **polymarket.com** (international), as a small Python library and a command line tool.
 
+## Install
+
+```bash
+pip install pmfees
+```
+
+Python 3.10 or newer, no other dependencies.
+
+```bash
+pmfees kalshi --price 0.50 --contracts 100
+```
+
+```text
+Kalshi taker fee: $1.75 (3.50% of trade value at 50¢)
+  buy 100 contracts at $0.50 = $50.00 trade value
+  base rate: 0.07
+  multiplier: 1
+  fee schedule version: 7.7.26
+  0.07 × 100 × 0.5 × (1 − 0.5) = 1.75, rounded up so that fee + position cost is a whole centicent ($0.0001): $1.75
+  rates as of 2026-11-10 · source: https://kalshi.com/docs/kalshi-fee-schedule.pdf
+```
+
+Not modelled: Polymarket US combo fees and rebates, polymarket.com per-market `feeSchedule`
+exceptions, and Kalshi's `flat` fee type. See [The formulas](#the-formulas) for the full list.
+
+## What it covers
+
 - The platforms' own formulas and rounding rules: Kalshi rounds the fee up so that the balance
   change (fee + position cost on a buy, proceeds − fee on a sell) is a whole centicent ($0.0001), Polymarket US rounds to the cent with banker's rounding,
   polymarket.com rounds to 5 decimals.
@@ -27,38 +54,9 @@ polymarket.com 2026-11-17 (in force from 2026-11-20 23:59 UTC; earlier fills use
 2026-11-08). Each platform's date and source are in the rates file and in every result.
 Kalshi series list as of 2026-11-14.
 
-Other ways to get the same numbers, from the same rates file:
-
-- In a browser: the [SwapHunt Kalshi vs Polymarket fee calculator](https://swaphunt.dev/tools/kalshi-vs-polymarket-fee-calculator).
-- Over HTTP, for agents: [`GET https://x402.swaphunt.dev/v1/pm/fees`](https://swaphunt.dev/api), paid per call
-  with [x402](https://www.x402.org/) in USDC. This package is free; the endpoint exists for agents that
-  cannot install a library.
-
-## Install
-
-```bash
-pip install pmfees
-```
-
-Python 3.10 or newer.
-
 ## Command line
 
-```bash
-pmfees kalshi --price 0.50 --contracts 100
-```
-
-```text
-Kalshi taker fee: $1.75 (3.50% of trade value at 50¢)
-  buy 100 contracts at $0.50 = $50.00 trade value
-  base rate: 0.07
-  multiplier: 1
-  fee schedule version: 7.7.26
-  0.07 × 100 × 0.5 × (1 − 0.5) = 1.75, rounded up so that fee + position cost is a whole centicent ($0.0001): $1.75
-  rates as of 2026-11-10 · source: https://kalshi.com/docs/kalshi-fee-schedule.pdf
-```
-
-More examples:
+Examples for each platform:
 
 ```bash
 # Polymarket US, Tier 1 (under $10,000 of 30-day taker volume, the default); without --at the time is now
@@ -144,6 +142,15 @@ multiplier=None, series=None, volume_30d=None, at=None, rates=None) -> FeeResult
 walks the price in `tick` steps (up for a buy, down for a sell) and returns the first exit price
 where proceeds − cost − entry fee − exit fee > 0, or `exit_price=None` if no price before $1 (or
 $0) works.
+
+## Other ways to get the same numbers
+
+From the same rates file:
+
+- In a browser: the [SwapHunt Kalshi vs Polymarket fee calculator](https://swaphunt.dev/tools/kalshi-vs-polymarket-fee-calculator).
+- Over HTTP, for agents: [`GET https://x402.swaphunt.dev/v1/pm/fees`](https://swaphunt.dev/api), paid per call
+  with [x402](https://www.x402.org/) in USDC. This package is free; the endpoint exists for agents that
+  cannot install a library.
 
 ## polymarket.com from 2026-11-20 23:59 UTC
 
