@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 (2026-12-12)
 
 - polymarket.com accepts Polymarket's own category names from the rates file's `rate_labels` as
   aliases, e.g. `Other / General` for `Other` (before, only the short key worked).
