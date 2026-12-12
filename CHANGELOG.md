@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The fee percent of trade value is now rounded half-up: 2 decimals in the CLI and 4 in
+  `breakdown()["fee_pct_of_trade_value"]`. Before, an exact half went to the even digit, so
+  1,000,000 Kalshi contracts at 20.5¢ (exactly 5.565 %) showed 5.56 % instead of 5.57 %.
+  `FeeResult.fee_pct_of_trade_value` itself is unrounded, as before.
+
 ## 0.5.1 (2026-12-12)
 
 - polymarket.com accepts Polymarket's own category names from the rates file's `rate_labels` as

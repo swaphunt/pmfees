@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from . import __version__
 from .core import BreakEven, FeeResult, Rebate, break_even, fee, polymarket_rebate
@@ -26,7 +26,11 @@ def _price(d: Decimal) -> str:
 
 def _render_fee(r: FeeResult) -> str:
     pct = r.fee_pct_of_trade_value
-    pct_s = "" if pct is None else f" ({pct.quantize(Decimal('0.01'))}% of trade value at {_price(r.price)})"
+    pct_s = ""
+    if pct is not None:  # half-up, like breakdown()
+        pct_s = (
+            f" ({pct.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)}% of trade value at {_price(r.price)})"
+        )
     lines = [
         f"{r.platform_name} {r.role} fee: {_money(r.fee)}{pct_s}",
         f"  {r.side} {r.contracts.normalize():f} contracts at {_money(r.price)}"
