@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.2 (2026-12-12)
 
 - The fee percent of trade value is now rounded half-up: 2 decimals in the CLI and 4 in
   `breakdown()["fee_pct_of_trade_value"]`. Before, an exact half went to the even digit, so
