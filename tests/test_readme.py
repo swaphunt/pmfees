@@ -183,3 +183,21 @@ class ReadmeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(README.exists(), "README not shipped with the sdist tests")
+class ReadmeOrderTest(unittest.TestCase):
+    """Install and one CLI example first, "Not modelled" on the first screen,
+    the paid endpoint after the free library."""
+
+    text = README.read_text(encoding="utf-8") if README.exists() else ""
+
+    def test_install_and_example_come_first(self) -> None:
+        t = self.text
+        self.assertLess(t.index("pip install pmfees"), t.index("pmfees kalshi --price 0.50 --contracts 100"))
+        self.assertLess(t.index("pmfees kalshi --price 0.50 --contracts 100"), t.index("## What it covers"))
+        self.assertLess(t.index("Not modelled:"), t.index("## What it covers"))
+        self.assertLess(len(t[: t.index("Not modelled:")].splitlines()), 40)
+
+    def test_paid_endpoint_after_library(self) -> None:
+        self.assertLess(self.text.index("## Library"), self.text.index("x402.swaphunt.dev"))
