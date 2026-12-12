@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import ROUND_DOWN, ROUND_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_UP, Decimal, InvalidOperation
 from typing import Literal
 
 from .kalshi_series import KalshiSeries, default_kalshi_series
@@ -37,13 +37,19 @@ DISPLAY_NAMES: dict[Platform, str] = {
 }
 
 ONE = Decimal(1)
+MIN_TICK = Decimal("0.0001")  # smallest price step on any of the platforms (Polymarket tick size 0.0001)
 
 
 def _num(value: Number, what: str) -> Decimal:
     if isinstance(value, bool):
         raise TypeError(f"{what} must be a number")
     # str() first so 0.1 (float) becomes Decimal("0.1"), not its binary expansion.
-    d = value if isinstance(value, Decimal) else Decimal(str(value))
+    try:
+        d = value if isinstance(value, Decimal) else Decimal(str(value).strip())
+    except InvalidOperation:
+        raise ValueError(
+            f"{what} must be a plain number such as 1000 or 0.5, not {str(value)[:40]!r}"
+        ) from None
     if not d.is_finite():
         raise ValueError(f"{what} must be finite")
     return d
@@ -191,13 +197,21 @@ def _us_tier(
     raise ValueError(f"unknown Polymarket US tier {tier!r}; use one of: {valid}")
 
 
-def _global_category(period: GlobalPeriod, category: str | None) -> tuple[str, Decimal, str | None]:
+def _global_category(
+    period: GlobalPeriod, category: str | None, labels: Mapping[str, str] | None = None
+) -> tuple[str, Decimal, str | None]:
     """(category, rate, note). A subcategory such as ``Politics (elections)`` falls back to its parent
-    category in a period that does not list it (before 2026-11-20 there was one Politics rate)."""
+    category in a period that does not list it (before 2026-11-20 there was one Politics rate).
+    ``labels`` maps a category to Polymarket's own name for it (``rate_labels``, e.g. ``Other`` ->
+    ``Other / General``); that name is accepted as well."""
     cats = period.rates
     if category is None:
         raise ValueError(f"polymarket.com needs a category; one of: {', '.join(cats)}")
     wanted = category.strip().lower()
+    for name, label in (labels or {}).items():
+        if label.strip().lower() == wanted:
+            wanted = name.lower()
+            break
     for name, rate in cats.items():
         if name.lower() == wanted:
             return name, rate, None
@@ -382,7 +396,8 @@ def fee(
         g = r.polymarket_global
         when = _when(at)
         period = g.period_at(when)
-        cat, rate, cat_note = _global_category(period, category)
+        labels = {n: lbl for p in (*g.schedule, period) for n, lbl in p.rate_labels.items()}
+        cat, rate, cat_note = _global_category(period, category, labels)
         details["category"] = cat
         details["category_rate"] = str(rate)
         details["fill_time"] = when.isoformat().replace("+00:00", "Z")
@@ -473,8 +488,8 @@ def break_even(
     if at is None and platform_key(platform) in _DATED:
         at = _now()
     t = _num(tick, "tick")
-    if t <= 0:
-        raise ValueError("tick must be > 0")
+    if t < MIN_TICK:
+        raise ValueError(f"tick must be at least {MIN_TICK} (the smallest price step on these platforms)")
 
     def leg(leg_price: Number, leg_side: Side) -> FeeResult:
         return fee(

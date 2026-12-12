@@ -98,9 +98,9 @@ Options:
 | `--series` | kalshi | Series, event or market ticker (e.g. `KXMLBGAME`): M and maker fees from the series list. Instead of `--multiplier` |
 | `--tier 1-4\|new\|api` | polymarket-us | Taker tier, `new` for the first 7 days of a new account, or `api` for orders placed through the API (from 2026-11-26 02:45 UTC; default 1) |
 | `--volume` | polymarket-us | Trailing 30-day taker volume in USD; picks the tier for you |
-| `--category` | polymarket | Market category, e.g. `Crypto`, `Sports`, `Politics`, from 2026-11-20 23:59 UTC also `Politics (elections)` and `Crypto (BTC 5m/15m up/down)` (required) |
+| `--category` | polymarket | Market category, e.g. `Crypto`, `Sports`, `Politics`, from 2026-11-20 23:59 UTC also `Politics (elections)` and `Crypto (BTC 5m/15m up/down)`; Polymarket's own names such as `Other / General` work too (required) |
 | `--at` | polymarket, polymarket-us | Fill time (polymarket.com) or order time (Polymarket US), ISO 8601 with an offset (`2026-11-21T08:00Z`); picks the rates in force then (default: now) |
-| `--break-even`, `--tick` | all | Also print the break-even move (price step, default 0.01) |
+| `--break-even`, `--tick` | all | Also print the break-even move (price step, default 0.01, at least 0.0001) |
 | `--json` | all | Machine-readable output |
 | `--rates PATH` | all | Use an updated rates file |
 

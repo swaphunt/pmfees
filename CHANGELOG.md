@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- polymarket.com accepts Polymarket's own category names from the rates file's `rate_labels` as
+  aliases, e.g. `Other / General` for `Other` (before, only the short key worked).
+- A number that is not plain digits (e.g. `--contracts 1,000`) gives a clear `ValueError` /
+  CLI error instead of `decimal.ConversionSyntax`.
+- `break_even()` / `--tick` needs a tick of at least 0.0001, the smallest price step on the
+  platforms (a tiny tick made the price walk practically endless).
+- The build backend is pinned: `setuptools==84.2.1`, the version that built the published wheels.
+
 ## 0.5.0 (2026-12-01)
 
 Fee rounding for multi-fill Polymarket US orders and for Kalshi sells and fractional contracts,
