@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import ROUND_DOWN, ROUND_UP, Decimal, InvalidOperation
+from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal, InvalidOperation
 from typing import Literal
 
 from .kalshi_series import KalshiSeries, default_kalshi_series
@@ -133,6 +133,7 @@ class FeeResult:
     def breakdown(self) -> dict[str, str]:
         """Plain strings, ready for JSON."""
         pct = self.fee_pct_of_trade_value
+        pct_s = "" if pct is None else str(pct.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
         out = {
             "platform": self.platform_name,
             "side": self.side,
@@ -143,7 +144,7 @@ class FeeResult:
             "coefficient": str(self.coefficient),
             "raw_fee_usd": str(self.raw_fee),
             "fee_usd": str(self.fee),
-            "fee_pct_of_trade_value": "" if pct is None else str(pct.quantize(Decimal("0.0001"))),
+            "fee_pct_of_trade_value": pct_s,
             "cash_flow_usd": str(self.cash_flow),
             "rounding": self.rounding,
             "formula": self.formula,
