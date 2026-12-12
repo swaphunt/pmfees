@@ -227,11 +227,13 @@
       "basis": "fee_plus_position_cost",
       "source_url": "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
       "version": "7.7.26",
-      "note": "Kalshi rounds the fee up so that fee plus position cost (contracts × price) is a whole centicent ($0.0001), per the fee schedule (7.7.26, p. 2). That is the rule for direct members, which the calculator uses. Kalshi's fee rounding docs: \"If you opened your individual trading account directly on the Kalshi app or website, you’re a direct member. Your balance is rounded to $0.0001 after each fill, including when you trade through the API.\" Accounts cleared through a broker (FCM) are not direct members: \"Non-direct member balances are aligned to $0.01 (1c)\", so there the fee rounds to the cent (docs seen 2026-12-07).",
-      "broker_source_url": "https://docs.kalshi.com/getting_started/fee_rounding.md"
+      "note": "Kalshi rounds the fee up so that fee plus position cost (contracts × price) is a whole centicent ($0.0001), per the fee schedule (7.7.26, p. 2). That is the rule for direct members, the fee the calculator shows (to $0.0001). Kalshi's fee rounding docs: \"If you opened your individual trading account directly on the Kalshi app or website, you’re a direct member. Your balance is rounded to $0.0001 after each fill, including when you trade through the API.\" Accounts cleared through a broker (FCM) are not direct members: \"Non-direct member balances are aligned to $0.01 (1c)\", so there the fee rounds to the cent (docs seen 2026-12-07).",
+      "broker_source_url": "https://docs.kalshi.com/getting_started/fee_rounding"
     },
     "notes": [
-      "M is a per-series multiplier (1, 0.5 or 0); default 1 for taker fees, 0 for maker fees."
+      "M is a per-series multiplier (1, 0.5 or 0); default 1 for taker fees, 0 for maker fees.",
+      "Source for the multipliers: Kalshi's API, which sets fee_multiplier on each series (GET https://external-api.kalshi.com/trade-api/v2/series, documented at https://docs.kalshi.com/api-reference/market/get-series-list). Checked 2026-12-12: 0.5 on MLB series such as KXMLBGAME, KXMLBHR and KXMLBTB, 1 on almost all other series, 0 on a few.",
+      "The General Trading Fees Table in the fee schedule PDF (7.7.26) lists KXMLBGAME with a multiplier of 1 and has no 0.5. We follow the API, because that is the value Kalshi itself applies per series."
     ]
   }
 }
