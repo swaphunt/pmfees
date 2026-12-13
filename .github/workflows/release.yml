@@ -1,5 +1,5 @@
 # Publishes pmfees to PyPI when a tag like v0.1.0 is pushed, with PyPI Trusted Publishing (OIDC):
-# no PyPI token is stored anywhere. The `pypi` environment has a required reviewer, so the
+# no PyPI token is stored anywhere. Each file gets a PEP 740 attestation. The `pypi` environment has a required reviewer, so the
 # publish job waits for approval in GitHub before anything is uploaded.
 name: release
 
@@ -31,4 +31,8 @@ jobs:
       - run: uv build
       - name: Smoke test the wheel
         run: cd /tmp && uv tool run --isolated --from "$GITHUB_WORKSPACE"/dist/pmfees-*.whl pmfees kalshi --price 0.50 --contracts 1
-      - run: uv publish --trusted-publishing always
+      # Uploads with Trusted Publishing and signs each file with a PEP 740 attestation
+      # (attestations: true is the default; uv publish does not create attestations).
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          attestations: true
