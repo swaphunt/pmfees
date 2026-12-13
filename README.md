@@ -283,7 +283,7 @@ pmfees kalshi --price 0.25 --contracts 100 --multiplier 0.5
 ### Per-series fees
 
 Kalshi publishes a `fee_type` and `fee_multiplier` for every series in its Trade API
-([Get Series List](https://docs.kalshi.com/api-reference/market/get-series)). The `fee_type` points
+([Get Series List](https://docs.kalshi.com/api-reference/market/get-series-list)). The `fee_type` points
 to a table in the [fee schedule](https://kalshi.com/docs/kalshi-fee-schedule.pdf) (version 7.7.26,
 2026-07-07): `quadratic` (no maker fees), `quadratic_with_maker_fees` (makers pay 0.25 × the taker
 fee, i.e. 0.0175) and `quadratic_with_combo_maker_fees` (makers pay 0.5 × the taker fee). On
@@ -393,7 +393,7 @@ are in `kalshi_series.json` (see above). Check the market when it matters.
 | Platform | Source | Rates current as of |
 |---|---|---|
 | Kalshi | <https://kalshi.com/docs/kalshi-fee-schedule.pdf> (version 7.7.26) | 2026-11-10 |
-| Kalshi series | <https://external-api.kalshi.com/trade-api/v2/series> (`fee_type`, `fee_multiplier`) | 2026-11-14 |
+| Kalshi series | `GET https://external-api.kalshi.com/trade-api/v2/series` (`fee_type`, `fee_multiplier`), see [Get Series List](https://docs.kalshi.com/api-reference/market/get-series-list) | 2026-11-14 |
 | Polymarket US before 2026-11-26 02:45 UTC | <https://docs.polymarket.us/fees> | 2026-11-15 |
 | Polymarket US from 2026-11-26 02:45 UTC | <https://docs.polymarket.us/fees> | 2026-12-07 |
 | polymarket.com before 2026-11-20 23:59 UTC | <https://docs.polymarket.com/trading/fees> | 2026-11-08 |
