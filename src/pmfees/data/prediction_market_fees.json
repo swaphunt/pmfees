@@ -37,7 +37,7 @@
     "schedule": [
       {
         "effective": "2026-11-20T23:59:00Z",
-        "as_of": "2026-11-17",
+        "as_of": "2026-12-07",
         "source_url": "https://docs.polymarket.com/programs/fee-and-rebate-changes-november-2026",
         "summary": "New category coefficients, new taker rebate tiers (Bronze and Silver removed, Onyx added, no category multipliers) and tiered maker rebates instead of the daily market-wide rebate pools.",
         "rates": {
@@ -177,7 +177,7 @@
     "schedule": [
       {
         "effective": "2026-11-26T02:45:00Z",
-        "as_of": "2026-12-07",
+        "as_of": "2026-12-13",
         "source_url": "https://docs.polymarket.us/fees",
         "summary": "Effective exchange-wide from 09:45 PM ET, Wednesday, November 25, 2026: new taker tiers for app and web traders, and a flat taker coefficient for API traders.",
         "taker_tiers_30d_volume_usd": [
@@ -202,13 +202,13 @@
         "notes": [
           "API traders: a flat taker coefficient of 0.0695 on all API taker trades, with no minimum volume requirement.",
           "The tier sets Θ in both the standard and the combo taker fee formula. New accounts still pay Θ = 0.0695 for their first 7 days.",
-          "Deposit fees (charged on funding, not on trades; not modelled in the calculator): on deposits made on or after December 1, 2026, 2.00% by debit or credit card (including Apple Pay), PayPal or Cash App Pay (once it is available) and 0.05% by stablecoin, deducted from the deposit amount. The fee is waived on each Participant's first deposit. Source: docs.polymarket.us/fees, section Deposit Fees (seen 2026-12-07)."
+          "Deposit fees: see polymarket_us.deposit_fees (the 0.05% stablecoin fee seen 2026-12-07 is no longer on the page on 2026-12-13; USDC deposits are free)."
         ]
       }
     ]
   },
   "kalshi": {
-    "as_of": "2026-11-10",
+    "as_of": "2026-12-12",
     "name": "Kalshi",
     "source_url": "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
     "source_date": "2026-07-07",
