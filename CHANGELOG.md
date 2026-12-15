@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.3 (2026-12-15)
+
+No rate changes. The bundled rates file and the README have new "current as of" dates:
+Kalshi 2026-12-12, Polymarket US 2026-12-13 and polymarket.com 2026-12-07.
+
+- The Polymarket US note on deposit fees describes them in full (2.00% by card, PayPal or Cash App
+  Pay; free by ACH, Venmo, USDC or wire; first deposit free). Before, it pointed to a
+  `deposit_fees` field that is not in this package's rates file. The 0.05% stablecoin deposit
+  fee is no longer on Polymarket US's page.
+
 ## 0.5.2 (2026-12-12)
 
 - The fee percent of trade value is now rounded half-up: 2 decimals in the CLI and 4 in

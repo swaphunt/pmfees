@@ -202,7 +202,7 @@
         "notes": [
           "API traders: a flat taker coefficient of 0.0695 on all API taker trades, with no minimum volume requirement.",
           "The tier sets Θ in both the standard and the combo taker fee formula. New accounts still pay Θ = 0.0695 for their first 7 days.",
-          "Deposit fees: see polymarket_us.deposit_fees (the 0.05% stablecoin fee seen 2026-12-07 is no longer on the page on 2026-12-13; USDC deposits are free)."
+          "Deposit fees (charged on funding, not on trades; not modelled in the calculator): on deposits made on or after December 1, 2026, 2.00% by debit or credit card (including Apple Pay, Google Pay and Link), PayPal or Cash App Pay (once it is available), deducted from the deposit amount; no fee by bank transfer (ACH), Venmo, USDC or wire transfer. The fee is waived on each Participant's first deposit. Source: docs.polymarket.us/fees, section Deposit Fees (seen 2026-12-15)."
         ]
       }
     ]
