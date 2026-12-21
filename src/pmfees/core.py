@@ -38,6 +38,10 @@ DISPLAY_NAMES: dict[Platform, str] = {
 
 ONE = Decimal(1)
 MIN_TICK = Decimal("0.0001")  # smallest price step on any of the platforms (Polymarket tick size 0.0001)
+MAX_AMOUNT = Decimal("1e15")
+"""Largest contract count or USD amount accepted (``contracts``, ``volume_30d``, ``weighted_volume_30d``,
+``weighted_volume()`` and ``taker_fees``). Larger values raise ``ValueError`` instead of overflowing
+``decimal`` arithmetic."""
 
 
 def _num(value: Number, what: str) -> Decimal:
@@ -52,6 +56,13 @@ def _num(value: Number, what: str) -> Decimal:
         ) from None
     if not d.is_finite():
         raise ValueError(f"{what} must be finite")
+    return d
+
+
+def _amount(value: Number, what: str) -> Decimal:
+    d = _num(value, what)
+    if d > MAX_AMOUNT:
+        raise ValueError(f"{what} must be at most {MAX_AMOUNT:,.0f}")
     return d
 
 
@@ -73,7 +84,12 @@ def _when(at: When | None) -> datetime:
         raise TypeError("at must be a datetime or an ISO 8601 string")
     if at.tzinfo is None or at.utcoffset() is None:
         raise ValueError("at needs a timezone (e.g. 2026-11-21T08:00:00Z); naive times are ambiguous")
-    return at.astimezone(timezone.utc)
+    try:
+        return at.astimezone(timezone.utc)
+    except OverflowError:
+        raise ValueError(
+            f"at {at.isoformat()} is outside the range that can be converted to UTC (years 0001 to 9999)"
+        ) from None
 
 
 def _utc_text(when: datetime) -> str:
@@ -165,7 +181,7 @@ def _us_tier(
     if tier is not None and volume_30d is not None:
         raise ValueError("give either tier or volume_30d, not both")
     if volume_30d is not None:
-        vol = _num(volume_30d, "volume_30d")
+        vol = _amount(volume_30d, "volume_30d")
         if vol < 0:
             raise ValueError("volume_30d must be >= 0")
         for t in us.tiers:
@@ -309,7 +325,7 @@ def fee(
     r = rates if rates is not None else default_rates()
     key = platform_key(platform)
     p = _num(price, "price")
-    c = _num(contracts, "contracts")
+    c = _amount(contracts, "contracts")
     if not ONE > p > 0:
         raise ValueError("price must be between 0 and 1 (exclusive), in dollars")
     if c <= 0:
@@ -491,6 +507,8 @@ def break_even(
     t = _num(tick, "tick")
     if t < MIN_TICK:
         raise ValueError(f"tick must be at least {MIN_TICK} (the smallest price step on these platforms)")
+    if t >= ONE:
+        raise ValueError("tick must be less than 1 (prices run from 0 to 1)")
 
     def leg(leg_price: Number, leg_side: Side) -> FeeResult:
         return fee(
@@ -656,7 +674,7 @@ def fill_fees(
 
     ``fills`` are ``(price, contracts)`` pairs, or mappings with ``price``, ``contracts`` and
     optionally ``maker`` (overrides ``maker`` for that fill). All other options are the same as
-    for ``fee()`` and apply to every fill.
+    for ``fee()`` and apply to every fill. An empty ``fills`` raises ``ValueError``.
 
     Kalshi (default ``same_order=True``): the fills are one order. Each fill is rounded up to a
     whole centicent, and Kalshi's fee accumulator refunds that rounding in centicent steps, so
@@ -763,7 +781,7 @@ def weighted_volume(fills: Iterable[FillInput]) -> Decimal:
     total = Decimal(0)
     for i, item in enumerate(fills):
         price, contracts, _maker, _at = _fill(item, i)
-        p, c = _num(price, f"fill {i}: price"), _num(contracts, f"fill {i}: contracts")
+        p, c = _num(price, f"fill {i}: price"), _amount(contracts, f"fill {i}: contracts")
         if not ONE > p > 0:
             raise ValueError(f"fill {i}: price must be between 0 and 1 (exclusive), in dollars")
         if c <= 0:
@@ -801,7 +819,7 @@ def polymarket_rebate_tier(
     """The polymarket.com rebate tier for a 30-day weighted volume (see ``weighted_volume()``)."""
     r = rates if rates is not None else default_rates()
     _period, tiers = _rebate_period(role, at, r)
-    vol = _num(weighted_volume_30d, "weighted_volume_30d")
+    vol = _amount(weighted_volume_30d, "weighted_volume_30d")
     if vol < 0:
         raise ValueError("weighted_volume_30d must be >= 0")
     for t in tiers:
@@ -876,7 +894,7 @@ def polymarket_rebate(
         chosen = found[0]
     else:
         chosen = polymarket_rebate_tier(role, weighted_volume_30d, at=at, rates=r)  # type: ignore[arg-type]
-    fees = _num(taker_fees, "taker_fees")
+    fees = _amount(taker_fees, "taker_fees")
     if fees < 0:
         raise ValueError("taker_fees must be >= 0")
     notes: list[str] = []

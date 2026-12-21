@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Contract counts and USD amounts (`contracts`, `volume_30d`, `weighted_volume_30d`, `taker_fees`)
+  are capped at 10^15; larger values raise `ValueError` instead of `decimal.InvalidOperation`.
+- `break_even()` / `--tick` refuses a tick of 1 or more with `ValueError`.
+- An ISO time whose UTC conversion overflows (e.g. `9999-12-31T23:59:59-01:00`) raises `ValueError`
+  with a clear message instead of `OverflowError`.
+- Documented that `fill_fees()` raises `ValueError("fills must not be empty")` for an empty `fills`
+  list, with a regression test.
+- Tests cover the `python -m pmfees` and `pmfees` entry points in subprocesses, and the README test
+  no longer uses `eval()`.
+
 ## 0.5.3 (2026-12-15)
 
 No rate changes. The bundled rates file and the README have new "current as of" dates:
