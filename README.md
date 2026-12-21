@@ -48,7 +48,7 @@ exceptions, and Kalshi's `flat` fee type. See [The formulas](#the-formulas) for 
   flat rate for API orders: every order is priced with the tiers in force at its own time.
 - No dependencies outside the Python standard library. Typed (`py.typed`).
 
-Rates current as of: Kalshi 2026-12-12 (fee schedule 7.7.26), Polymarket US 2026-12-13 (in force from 2026-11-26 02:45 UTC; earlier orders use the rates as of
+Rates current as of: Kalshi 2026-12-12 (fee schedule 7.7.26), Polymarket US 2026-12-21 (in force from 2026-11-26 02:45 UTC; earlier orders use the rates as of
 2026-11-15),
 polymarket.com 2026-12-07 (in force from 2026-11-20 23:59 UTC; earlier fills use the rates as of
 2026-11-08). Each platform's date and source are in the rates file and in every result.
@@ -400,7 +400,7 @@ are in `kalshi_series.json` (see above). Check the market when it matters.
 | Kalshi | <https://kalshi.com/docs/kalshi-fee-schedule.pdf> (version 7.7.26) | 2026-12-12 |
 | Kalshi series | `GET https://external-api.kalshi.com/trade-api/v2/series` (`fee_type`, `fee_multiplier`), see [Get Series List](https://docs.kalshi.com/api-reference/market/get-series-list) | 2026-11-14 |
 | Polymarket US before 2026-11-26 02:45 UTC | <https://docs.polymarket.us/fees> | 2026-11-15 |
-| Polymarket US from 2026-11-26 02:45 UTC | <https://docs.polymarket.us/fees> | 2026-12-13 |
+| Polymarket US from 2026-11-26 02:45 UTC | <https://docs.polymarket.us/fees> | 2026-12-21 |
 | polymarket.com before 2026-11-20 23:59 UTC | <https://docs.polymarket.com/trading/fees> | 2026-11-08 |
 | polymarket.com from 2026-11-20 23:59 UTC | <https://docs.polymarket.com/programs/fee-and-rebate-changes-november-2026> | 2026-12-07 |
 
