@@ -113,7 +113,7 @@ class ReadmeTest(unittest.TestCase):
         self.assertGreaterEqual(len(found), 10)
         for expr, expected in found:
             with self.subTest(expr=expr):
-                self.assertEqual(eval(expr, {"fee": fee}), Decimal(expected))
+                self.assertEqual(eval(expr, {"__builtins__": {}, "fee": fee}), Decimal(expected))
 
     def test_coefficient_examples(self) -> None:
         """Every `fee(...).coefficient  # Decimal('x')` line in the README runs and gives x."""
@@ -122,7 +122,7 @@ class ReadmeTest(unittest.TestCase):
         self.assertGreaterEqual(len(found), 3)
         for expr, expected in found:
             with self.subTest(expr=expr):
-                self.assertEqual(eval(expr, {"fee": fee}), Decimal(expected))
+                self.assertEqual(eval(expr, {"__builtins__": {}, "fee": fee}), Decimal(expected))
         self.assertIn("https://docs.polymarket.us/fees", self.text)
 
     def test_fill_fees_examples(self) -> None:
@@ -130,7 +130,7 @@ class ReadmeTest(unittest.TestCase):
         pattern = re.compile(r"^(fill_fees\(.*\)\.fee)\s+# Decimal\('([0-9.]+)'\)", re.M)
         found = pattern.findall(self.text)
         self.assertGreaterEqual(len(found), 3)
-        env = {"fee": fee, "fill_fees": fill_fees, "fills": [(0.33, 1)] * 5}
+        env = {"__builtins__": {}, "fee": fee, "fill_fees": fill_fees, "fills": [(0.33, 1)] * 5}
         for expr, expected in found:
             with self.subTest(expr=expr):
                 self.assertEqual(eval(expr, env), Decimal(expected))
@@ -138,6 +138,7 @@ class ReadmeTest(unittest.TestCase):
     def test_polymarket_rebate_examples(self) -> None:
         """The rebate and weighted-volume lines in the README run and give what they say."""
         env = {
+            "__builtins__": {},
             "polymarket_rebate": polymarket_rebate,
             "polymarket_rebate_tier": polymarket_rebate_tier,
             "weighted_volume": weighted_volume,
