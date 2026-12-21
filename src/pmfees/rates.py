@@ -232,8 +232,8 @@ def _dec(value: Any, where: str) -> Decimal:
     if isinstance(value, bool) or not isinstance(value, (Decimal, int)):
         raise RatesError(f"{where}: expected a number, got {value!r}")
     d = Decimal(value)
-    if d < 0:
-        raise RatesError(f"{where}: negative value {value!r}")
+    if not d.is_finite() or d < 0:
+        raise RatesError(f"{where}: must be a finite, non-negative number, got {value!r}")
     return d
 
 
@@ -366,6 +366,15 @@ def _new_account_theta(text: str, where: str) -> Decimal:
 
 def parse_rates(data: dict[str, Any], path: str = "<memory>") -> Rates:
     """Build :class:`Rates` from the decoded JSON (numbers decoded as ``Decimal``)."""
+    try:
+        return _parse_rates(data, path)
+    except RatesError:
+        raise
+    except (KeyError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
+        raise RatesError(f"{path}: missing or malformed field ({exc!r})") from exc
+
+
+def _parse_rates(data: dict[str, Any], path: str) -> Rates:
     g = _get(data, "polymarket_global", "root")
     us = _get(data, "polymarket_us", "root")
     k = _get(data, "kalshi", "root")
