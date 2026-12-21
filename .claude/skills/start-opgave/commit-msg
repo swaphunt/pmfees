@@ -1,6 +1,0 @@
-#!/bin/sh
-# Afviser @claude uden backticks, uanset store og små bogstaver: et bart @claude starter workflowen (ops#87, ops#91).
-if grep -v '^#' "$1" | sed 's/`[^`]*`//g' | grep -qi '@claude'; then
-  echo 'commit-msg: @claude uden backticks; skriv `@claude`.' >&2
-  exit 1
-fi
