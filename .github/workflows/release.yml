@@ -1,6 +1,10 @@
 # Publishes pmfees to PyPI when a tag like v0.1.0 is pushed, with PyPI Trusted Publishing (OIDC):
-# no PyPI token is stored anywhere. Each file gets a PEP 740 attestation. The `pypi` environment has a required reviewer, so the
-# publish job waits for approval in GitHub before anything is uploaded.
+# no PyPI token is stored anywhere. Each file gets a PEP 740 attestation.
+#
+# Two jobs: `build` checks the tag, runs the tests, builds and smoke-tests the wheel, and uploads dist/
+# as an artifact; it has no id-token permission. `publish` only downloads that artifact and uploads it
+# to PyPI; it does not check out or run any code of the repository. The `pypi` environment has a
+# required reviewer, so the publish job waits for approval in GitHub before anything is uploaded.
 name: release
 
 on:
@@ -11,16 +15,15 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment: pypi            # must match the trusted publisher configured on PyPI
-    permissions:
-      id-token: write            # lets PyPI verify this workflow; nothing else
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.13.8"
       - name: Tag must match package version and CHANGELOG
         run: |
           version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/pmfees/__init__.py)
@@ -31,6 +34,23 @@ jobs:
       - run: uv build
       - name: Smoke test the wheel
         run: cd /tmp && uv tool run --isolated --from "$GITHUB_WORKSPACE"/dist/pmfees-*.whl pmfees kalshi --price 0.50 --contracts 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi            # must match the trusted publisher configured on PyPI
+    permissions:
+      id-token: write            # lets PyPI verify this workflow; nothing else
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
       # Uploads with Trusted Publishing and signs each file with a PEP 740 attestation
       # (attestations: true is the default; uv publish does not create attestations).
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
