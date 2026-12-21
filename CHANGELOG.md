@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.4 (2026-12-21)
+
+No rate changes; Polymarket US "current as of" date 2026-12-21.
 
 - Contract counts and USD amounts (`contracts`, `volume_30d`, `weighted_volume_30d`, `taker_fees`)
   are capped at 10^15; larger values raise `ValueError` instead of `decimal.InvalidOperation`.
