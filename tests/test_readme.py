@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import re
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from pmfees import fee, fill_fees, load_rates, polymarket_rebate, polymarket_rebate_tier, weighted_volume
 from pmfees.cli import main
@@ -20,6 +22,54 @@ def cli(*args: str) -> str:
     with contextlib.redirect_stdout(out):
         main(list(args))
     return out.getvalue()
+
+
+class _ReadmeExpr:
+    """Evaluates a README example without eval(): only calls, public attributes, constants,
+    lists, tuples and list repetition by an integer, with names looked up in ``env``."""
+
+    def __init__(self, env: dict[str, Any]) -> None:
+        self.env = env
+
+    def run(self, expr: str) -> Any:
+        return self.visit(ast.parse(expr, mode="eval").body)
+
+    def visit(self, node: ast.AST) -> Any:
+        match node:
+            case ast.Call(func=ast.Name(id=name), args=args, keywords=keywords):
+                fn = self.env.get(name)
+                if not callable(fn):
+                    raise ValueError(f"README example calls unknown name {name!r}")
+                return fn(
+                    *(self.visit(a) for a in args),
+                    **{k.arg: self.visit(k.value) for k in keywords if k.arg is not None},
+                )
+            case ast.Attribute(value=value, attr=attr):
+                if attr.startswith("_"):
+                    raise ValueError("README example uses a private attribute")
+                return getattr(self.visit(value), attr)
+            case ast.Name(id=name):
+                return self.env[name]
+            case ast.Constant(value=value):
+                return value
+            case ast.List(elts=elts):
+                return [self.visit(e) for e in elts]
+            case ast.Tuple(elts=elts):
+                return tuple(self.visit(e) for e in elts)
+            case ast.BinOp(left=left, op=ast.Mult(), right=right):
+                a = self.visit(left)
+                b = self.visit(right)
+                if isinstance(a, list) and isinstance(b, int):
+                    return a * b
+                if isinstance(b, list) and isinstance(a, int):
+                    return b * a
+                raise ValueError("README example multiplies only a list by an integer")
+            case _:
+                raise ValueError(f"README example uses unsupported syntax: {type(node).__name__}")
+
+
+def run_readme_expr(expr: str, env: dict[str, Any]) -> Any:
+    return _ReadmeExpr(env).run(expr)
 
 
 @unittest.skipUnless(README.exists(), "README not shipped with the sdist tests")
@@ -113,7 +163,7 @@ class ReadmeTest(unittest.TestCase):
         self.assertGreaterEqual(len(found), 10)
         for expr, expected in found:
             with self.subTest(expr=expr):
-                self.assertEqual(eval(expr, {"__builtins__": {}, "fee": fee}), Decimal(expected))
+                self.assertEqual(run_readme_expr(expr, {"fee": fee}), Decimal(expected))
 
     def test_coefficient_examples(self) -> None:
         """Every `fee(...).coefficient  # Decimal('x')` line in the README runs and gives x."""
@@ -122,7 +172,7 @@ class ReadmeTest(unittest.TestCase):
         self.assertGreaterEqual(len(found), 3)
         for expr, expected in found:
             with self.subTest(expr=expr):
-                self.assertEqual(eval(expr, {"__builtins__": {}, "fee": fee}), Decimal(expected))
+                self.assertEqual(run_readme_expr(expr, {"fee": fee}), Decimal(expected))
         self.assertIn("https://docs.polymarket.us/fees", self.text)
 
     def test_fill_fees_examples(self) -> None:
@@ -130,15 +180,14 @@ class ReadmeTest(unittest.TestCase):
         pattern = re.compile(r"^(fill_fees\(.*\)\.fee)\s+# Decimal\('([0-9.]+)'\)", re.M)
         found = pattern.findall(self.text)
         self.assertGreaterEqual(len(found), 3)
-        env = {"__builtins__": {}, "fee": fee, "fill_fees": fill_fees, "fills": [(0.33, 1)] * 5}
+        env = {"fee": fee, "fill_fees": fill_fees, "fills": [(0.33, 1)] * 5}
         for expr, expected in found:
             with self.subTest(expr=expr):
-                self.assertEqual(eval(expr, env), Decimal(expected))
+                self.assertEqual(run_readme_expr(expr, env), Decimal(expected))
 
     def test_polymarket_rebate_examples(self) -> None:
         """The rebate and weighted-volume lines in the README run and give what they say."""
         env = {
-            "__builtins__": {},
             "polymarket_rebate": polymarket_rebate,
             "polymarket_rebate_tier": polymarket_rebate_tier,
             "weighted_volume": weighted_volume,
@@ -151,7 +200,7 @@ class ReadmeTest(unittest.TestCase):
         self.assertGreaterEqual(len(found), 2)
         for expr, expected in found:
             with self.subTest(expr=expr):
-                self.assertEqual(eval(expr, env), Decimal(expected))
+                self.assertEqual(run_readme_expr(expr, env), Decimal(expected))
         self.assertIn('r = polymarket_rebate("maker", 100, tier="Tier 4", at="2026-11-21T00:00Z")', self.text)
         r = polymarket_rebate("maker", 100, tier="Tier 4", at="2026-11-21T00:00Z")
         self.assertEqual(r.rebate, Decimal("15.00"))

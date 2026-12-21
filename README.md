@@ -98,7 +98,7 @@ Options:
 | `--volume` | polymarket-us | Trailing 30-day taker volume in USD; picks the tier for you |
 | `--category` | polymarket | Market category, e.g. `Crypto`, `Sports`, `Politics`, from 2026-11-20 23:59 UTC also `Politics (elections)` and `Crypto (BTC 5m/15m up/down)`; Polymarket's own names such as `Other / General` work too (required) |
 | `--at` | polymarket, polymarket-us | Fill time (polymarket.com) or order time (Polymarket US), ISO 8601 with an offset (`2026-11-21T08:00Z`); picks the rates in force then (default: now) |
-| `--break-even`, `--tick` | all | Also print the break-even move (price step, default 0.01, at least 0.0001) |
+| `--break-even`, `--tick` | all | Also print the break-even move (price step, default 0.01, at least 0.0001 and below 1) |
 | `--json` | all | Machine-readable output |
 | `--rates PATH` | all | Use an updated rates file |
 
@@ -141,7 +141,11 @@ multiplier=None, series=None, volume_30d=None, at=None, rates=None) -> FeeResult
 `break_even(...)` takes the same arguments plus `tick`. It opens the position at `price`, then
 walks the price in `tick` steps (up for a buy, down for a sell) and returns the first exit price
 where proceeds − cost − entry fee − exit fee > 0, or `exit_price=None` if no price before $1 (or
-$0) works.
+$0) works. `tick` must be at least 0.0001 and below 1.
+
+Contract counts and USD amounts (`contracts`, `volume_30d`, `weighted_volume_30d`, `taker_fees`) must be
+at most 1,000,000,000,000,000 (10^15). Larger values raise `ValueError`. An ISO time whose UTC
+conversion falls outside years 0001 to 9999 also raises `ValueError`.
 
 ## Other ways to get the same numbers
 
@@ -316,7 +320,8 @@ pmfees kalshi --price 0.50 --contracts 100 --series KXMLBGAME
 
 An order that fills at several prices pays a fee on every fill. `fill_fees()` prices each fill with
 `fee()` and adds them up. Fills are `(price, contracts)` pairs or dicts with `price`, `contracts` and
-optionally `maker`; the other arguments are the same as `fee()`.
+optionally `maker`; the other arguments are the same as `fee()`. An empty `fills` list raises
+`ValueError("fills must not be empty")`.
 
 On Kalshi, each fill is rounded up to a whole centicent, but the rounding does not add up within an
 order. Kalshi's [Fee Rounding](https://docs.kalshi.com/getting_started/fee_rounding.md) page:
@@ -442,6 +447,8 @@ CHANGELOG entry, and push a `v<version>` tag. The publish job waits for approval
 - The same goes for Kalshi. Markets with fractional trading enabled accept steps of 0.01 contracts
   ([Fixed-Point Representation](https://docs.kalshi.com/getting_started/fixed_point_migration)),
   and the rest take whole contracts only. pmfees accepts 0.01 steps on every Kalshi market.
+- Contract counts and USD amounts are capped at 10^15 so `decimal` arithmetic cannot overflow;
+  values above the cap raise `ValueError`.
 
 ## Disclaimer
 
