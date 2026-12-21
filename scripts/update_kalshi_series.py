@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import sys
 import urllib.request
 from pathlib import Path
@@ -65,8 +66,10 @@ def build(api: dict, as_of: str) -> dict:
     out: dict[str, dict] = {}
     for s in series:
         ticker, ft, m = s.get("ticker"), s.get("fee_type"), s.get("fee_multiplier")
-        if not ticker or ft is None or not isinstance(m, (int, float)):
+        if not ticker or ft is None or isinstance(m, bool) or not isinstance(m, (int, float)):
             raise SystemExit(f"series without ticker, fee_type or fee_multiplier: {s.get('ticker')!r}")
+        if not math.isfinite(m) or m < 0:
+            raise SystemExit(f"{ticker}: fee_multiplier must be a finite, non-negative number, got {m!r}")
         if ft not in FEE_TYPES:
             # 'flat' (Specific Trading Fees Table) or a new type: pmfees cannot compute it, so stop
             # here instead of writing a file that silently treats the series as standard.
@@ -95,7 +98,8 @@ def build(api: dict, as_of: str) -> dict:
 
 
 def render(data: dict) -> str:
-    return json.dumps(data, indent=1, ensure_ascii=False) + "\n"
+    # allow_nan=False: NaN and Infinity are not JSON; refuse them instead of writing them to the file.
+    return json.dumps(data, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
 
 
 def main() -> int:

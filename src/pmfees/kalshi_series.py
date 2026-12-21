@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from importlib import resources
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,8 @@ from typing import Any
 from .rates import RatesError
 
 ENV_VAR = "PMFEES_KALSHI_SERIES_FILE"
+MAX_TICKER_LENGTH = 200
+"""Longest series, event or market ticker ``lookup`` accepts; Kalshi's are far shorter."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class KalshiSeriesTable:
         t = ticker.strip().upper()
         if not t:
             raise ValueError("series ticker must not be empty")
+        if len(t) > MAX_TICKER_LENGTH:
+            raise ValueError(f"series ticker is longer than {MAX_TICKER_LENGTH} characters")
         probe = t
         while True:
             hit = self.series.get(probe)
@@ -83,7 +87,13 @@ class KalshiSeriesTable:
 def _dec(value: Any, where: str) -> Decimal:
     if isinstance(value, bool) or not isinstance(value, (int, float, str, Decimal)):
         raise RatesError(f"{where}: expected a number, got {value!r}")
-    return Decimal(str(value))
+    try:
+        d = Decimal(str(value))
+    except InvalidOperation as exc:
+        raise RatesError(f"{where}: expected a number, got {value!r}") from exc
+    if not d.is_finite() or d < 0:
+        raise RatesError(f"{where}: must be a finite, non-negative number, got {value!r}")
+    return d
 
 
 def parse_kalshi_series(data: dict[str, Any], label: str = "kalshi_series.json") -> KalshiSeriesTable:
@@ -122,7 +132,9 @@ def parse_kalshi_series(data: dict[str, Any], label: str = "kalshi_series.json")
             series=series,
             path=label,
         )
-    except (KeyError, TypeError, AttributeError) as exc:
+    except RatesError:
+        raise
+    except (KeyError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
         raise RatesError(f"{label}: missing or malformed field ({exc!r})") from exc
 
 
