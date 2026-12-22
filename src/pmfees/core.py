@@ -38,22 +38,36 @@ DISPLAY_NAMES: dict[Platform, str] = {
 
 ONE = Decimal(1)
 MIN_TICK = Decimal("0.0001")  # smallest price step on any of the platforms (Polymarket tick size 0.0001)
+MAX_TEXT_LENGTH = 200
+"""Longest text accepted for a number, category, tier, platform or time (``MAX_TICKER_LENGTH`` for series)."""
 MAX_AMOUNT = Decimal("1e15")
 """Largest contract count or USD amount accepted (``contracts``, ``volume_30d``, ``weighted_volume_30d``,
 ``weighted_volume()`` and ``taker_fees``). Larger values raise ``ValueError`` instead of overflowing
 ``decimal`` arithmetic."""
 
 
+def _short(text: str, what: str) -> str:
+    if len(text) > MAX_TEXT_LENGTH:
+        raise ValueError(f"{what} is longer than {MAX_TEXT_LENGTH} characters")
+    return text
+
+
+def _flag(value: bool, what: str) -> bool:
+    # Any non-empty text is true in Python, so "false" from a query string would mean maker (fee 0).
+    if not isinstance(value, bool):
+        raise ValueError(f"{what} must be True or False, not {type(value).__name__}")
+    return value
+
+
 def _num(value: Number, what: str) -> Decimal:
     if isinstance(value, bool):
         raise TypeError(f"{what} must be a number")
     # str() first so 0.1 (float) becomes Decimal("0.1"), not its binary expansion.
+    text = _short(str(value).strip(), what)
     try:
-        d = value if isinstance(value, Decimal) else Decimal(str(value).strip())
+        d = value if isinstance(value, Decimal) else Decimal(text)
     except InvalidOperation:
-        raise ValueError(
-            f"{what} must be a plain number such as 1000 or 0.5, not {str(value)[:40]!r}"
-        ) from None
+        raise ValueError(f"{what} must be a plain number such as 1000 or 0.5, not {text[:40]!r}") from None
     if not d.is_finite():
         raise ValueError(f"{what} must be finite")
     return d
@@ -66,6 +80,15 @@ def _amount(value: Number, what: str) -> Decimal:
     return d
 
 
+def _price(value: Number, what: str = "price") -> Decimal:
+    p = _num(value, what)
+    if not ONE > p > 0:
+        raise ValueError(f"{what} must be between 0 and 1 (exclusive), in dollars")
+    if p < MIN_TICK:
+        raise ValueError(f"{what} must be at least {MIN_TICK} (the smallest price step on these platforms)")
+    return p
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -75,7 +98,7 @@ def _when(at: When | None) -> datetime:
     if at is None:
         return _now()
     if isinstance(at, str):
-        text = at.strip()
+        text = _short(at.strip(), "at")
         try:
             at = datetime.fromisoformat(text[:-1] + "+00:00" if text[-1:] in ("Z", "z") else text)
         except ValueError as exc:
@@ -97,7 +120,7 @@ def _utc_text(when: datetime) -> str:
 
 
 def platform_key(platform: str) -> Platform:
-    key = _ALIASES.get(platform.strip().lower())
+    key = _ALIASES.get(_short(platform, "platform").strip().lower())
     if key is None:
         raise ValueError(f"unknown platform {platform!r}; use one of: {', '.join(PLATFORMS)}")
     return key
@@ -190,6 +213,8 @@ def _us_tier(
     if tier is None:
         first = us.tiers[0]
         return first.theta, f"{first.label} (default: the highest coefficient)"
+    if isinstance(tier, str):
+        _short(tier, "tier")
     if isinstance(tier, str) and tier.strip().lower() in ("new", "new-account", "new_account"):
         return us.new_account_theta, f"New account ({us.new_account_note})"
     if isinstance(tier, str) and tier.strip().lower() == "api":
@@ -214,17 +239,28 @@ def _us_tier(
     raise ValueError(f"unknown Polymarket US tier {tier!r}; use one of: {valid}")
 
 
+def _parent_category(name: str) -> str:
+    return name.split("(", 1)[0].strip()
+
+
 def _global_category(
-    period: GlobalPeriod, category: str | None, labels: Mapping[str, str] | None = None
+    period: GlobalPeriod,
+    category: str | None,
+    known: Iterable[str] = (),
+    labels: Mapping[str, str] | None = None,
 ) -> tuple[str, Decimal, str | None]:
     """(category, rate, note). A subcategory such as ``Politics (elections)`` falls back to its parent
-    category in a period that does not list it (before 2026-11-20 there was one Politics rate).
+    category in a period that does not list it (before 2026-11-20 there was one Politics rate), but only
+    when ``known`` (the categories of every period in the rates file) has it; any other name is refused.
     ``labels`` maps a category to Polymarket's own name for it (``rate_labels``, e.g. ``Other`` ->
     ``Other / General``); that name is accepted as well."""
     cats = period.rates
+    # Subcategories of another period that this period prices as their parent category.
+    subs = {n.lower(): n for n in known if n not in cats and _parent_category(n) in cats}
+    valid = ", ".join([*cats, *subs.values()])
     if category is None:
-        raise ValueError(f"polymarket.com needs a category; one of: {', '.join(cats)}")
-    wanted = category.strip().lower()
+        raise ValueError(f"polymarket.com needs a category; one of: {valid}")
+    wanted = _short(category, "category").strip().lower()
     for name, label in (labels or {}).items():
         if label.strip().lower() == wanted:
             wanted = name.lower()
@@ -232,16 +268,11 @@ def _global_category(
     for name, rate in cats.items():
         if name.lower() == wanted:
             return name, rate, None
-    parent = wanted.split("(", 1)[0].strip()
-    if parent != wanted:
-        for name, rate in cats.items():
-            if name.lower() == parent:
-                return (
-                    name,
-                    rate,
-                    f"{category.strip()} uses the {name} rate in this period (no separate rate).",
-                )
-    raise ValueError(f"unknown polymarket.com category {category!r}; use one of: {', '.join(cats)}")
+    if wanted in subs:
+        parent = _parent_category(subs[wanted])
+        note = f"{category.strip()} uses the {parent} rate in this period (no separate rate)."
+        return parent, cats[parent], note
+    raise ValueError(f"unknown polymarket.com category {category!r}; use one of: {valid}")
 
 
 def _period_label(effective: datetime | None, first: datetime | None) -> str:
@@ -320,18 +351,21 @@ def fee(
       ``at`` is the fill time (default: now). The rates file can hold dated changes
       (``schedule``): a fill before a change's effective time uses the older rates, a fill
       at or after it the newer ones (from 2026-11-20 23:59 UTC: Crypto 0.01, Politics 0.01,
-      ``Politics (elections)`` and ``Crypto (BTC 5m/15m up/down)`` 0.05, ...).
+      ``Politics (elections)`` and ``Crypto (BTC 5m/15m up/down)`` 0.05, ...). A subcategory
+      the rates file has only in another period uses its parent category's rate; any other
+      unknown name raises ``ValueError``.
+
+    ``maker`` must be a ``bool``; anything else (``"false"``, ``1``) raises ``ValueError``.
     """
     r = rates if rates is not None else default_rates()
     key = platform_key(platform)
-    p = _num(price, "price")
+    p = _price(price)
     c = _amount(contracts, "contracts")
-    if not ONE > p > 0:
-        raise ValueError("price must be between 0 and 1 (exclusive), in dollars")
+    _flag(maker, "maker")
     if c <= 0:
         raise ValueError("contracts must be > 0")
     step = CONTRACT_STEP[key]
-    if c % step != 0:
+    if c < step or c % step != 0:  # c % step underflows to 0 for a count such as 1e-999999999
         raise ValueError(f"contracts must be a multiple of {step} on {key} ({CONTRACT_STEP_TEXT[key]})")
     if side not in ("buy", "sell"):
         raise ValueError("side must be 'buy' or 'sell'")
@@ -414,7 +448,8 @@ def fee(
         when = _when(at)
         period = g.period_at(when)
         labels = {n: lbl for p in (*g.schedule, period) for n, lbl in p.rate_labels.items()}
-        cat, rate, cat_note = _global_category(period, category, labels)
+        known = dict.fromkeys(n for p in (g.base_period, *g.schedule) for n in p.rates)
+        cat, rate, cat_note = _global_category(period, category, known, labels)
         details["category"] = cat
         details["category_rate"] = str(rate)
         details["fill_time"] = when.isoformat().replace("+00:00", "Z")
@@ -700,6 +735,8 @@ def fill_fees(
     """
     r = rates if rates is not None else default_rates()
     key = platform_key(platform)
+    _flag(maker, "maker")
+    _flag(same_order, "same_order")
     accumulate = same_order and key == "kalshi"
     cap_us = same_order and key == "polymarket-us"
     if at is not None and key == "kalshi":
@@ -781,9 +818,7 @@ def weighted_volume(fills: Iterable[FillInput]) -> Decimal:
     total = Decimal(0)
     for i, item in enumerate(fills):
         price, contracts, _maker, _at = _fill(item, i)
-        p, c = _num(price, f"fill {i}: price"), _amount(contracts, f"fill {i}: contracts")
-        if not ONE > p > 0:
-            raise ValueError(f"fill {i}: price must be between 0 and 1 (exclusive), in dollars")
+        p, c = _price(price, f"fill {i}: price"), _amount(contracts, f"fill {i}: contracts")
         if c <= 0:
             raise ValueError(f"fill {i}: contracts must be > 0")
         total += c * p * (ONE - p)
@@ -885,7 +920,7 @@ def polymarket_rebate(
     if (tier is None) == (weighted_volume_30d is None):
         raise ValueError("give either tier or weighted_volume_30d")
     if tier is not None:
-        wanted = tier.lower().replace(" ", "")
+        wanted = _short(tier, "tier").lower().replace(" ", "")
         found = [t for t in tiers if t.name.lower().replace(" ", "") == wanted]
         if not found:
             raise ValueError(
@@ -897,6 +932,8 @@ def polymarket_rebate(
     fees = _amount(taker_fees, "taker_fees")
     if fees < 0:
         raise ValueError("taker_fees must be >= 0")
+    if category is not None:
+        _short(category, "category")
     notes: list[str] = []
     amount = fees * chosen.rebate
     excluded = {c.lower() for c in period.no_maker_rebate_categories}

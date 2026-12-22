@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+No rate or rounding changes. **Two changes can make a call fail that returned a number before:**
+
+- **Breaking: an unknown polymarket.com subcategory raises `ValueError`.** Before, any
+  `Category (text)` got the parent category's rate, so the misspelled `Politics (election)` was
+  priced at 0.01 instead of the 0.05 of `Politics (elections)`: a fee five times too low. The parent
+  rate is now used only for a subcategory that the rates file has in another period, such as
+  `Politics (elections)` before 2026-11-20 23:59 UTC. The error lists the valid names.
+- **Breaking: `maker` and `same_order` must be a `bool`.** `fee()`, `break_even()` and `fill_fees()`
+  raise `ValueError` for anything else, including `1`, `0` and `None`. Before, `maker="false"`
+  counted as true and gave a fee of 0. The CLI is unchanged.
+
+Other changes:
+
+- Prices below 0.0001, the smallest price step on the platforms, raise `ValueError`. Before, `1e-30`
+  gave a fee, and `breakdown()` and the CLI then failed with `decimal.InvalidOperation`.
+- Text arguments (category, tier, platform, time) and numbers longer than 200 characters raise
+  `ValueError`; series tickers already had this limit.
+- A contract count too small for `decimal` arithmetic, such as `1e-999999999`, is refused like any
+  other count below the platform's step.
+- A rates or series file that is nested too deeply raises `RatesError` instead of `RecursionError`.
+- `scripts/update_kalshi_series.py` stops without writing when the API response has a cursor, or has
+  over 10 % fewer series than the current file. `--allow-fewer-series` accepts a real drop.
+- Dependabot waits 7 days before it proposes a new version.
+
 ## 0.5.4 (2026-12-21)
 
 No rate changes; Polymarket US "current as of" date 2026-12-21.

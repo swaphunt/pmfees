@@ -147,6 +147,10 @@ Contract counts and USD amounts (`contracts`, `volume_30d`, `weighted_volume_30d
 at most 1,000,000,000,000,000 (10^15). Larger values raise `ValueError`. An ISO time whose UTC
 conversion falls outside years 0001 to 9999 also raises `ValueError`.
 
+Prices must be at least 0.0001, the smallest price step on the platforms. `maker` and `same_order` must
+be `True` or `False`; text such as `"false"` raises `ValueError`. Text arguments and numbers can be at
+most 200 characters long.
+
 ## Other ways to get the same numbers
 
 From the same rates file:
@@ -168,7 +172,8 @@ The rates file holds both sets (`polymarket_global.schedule`). `fee()`, `fill_fe
 now): a fill before the effective time uses the old rates, a fill at or after it the new ones. In
 `fill_fees()` each fill can carry its own `at`, so fills of one order on both sides of the change are
 each priced with their own rates. Naive times are rejected. A subcategory that only exists after the
-change (`Politics (elections)`) uses its parent category's rate before it.
+change (`Politics (elections)`) uses its parent category's rate before it. Any other name, such as
+`Politics (election)`, raises `ValueError` with the valid names.
 
 | Category | Before | From 2026-11-20 23:59 UTC |
 |---|---|---|
@@ -309,7 +314,8 @@ fee("kalshi", 0.50, 100, series="KXHIGHNY").fee  # Decimal('1.7500')  not listed
 A ticker that is not in the file gets the standard structure, with a note in `FeeResult.notes`.
 `kalshi_series("KXMLBGAME")` returns the entry itself. Kalshi can change a series' fees at any time;
 `python3 scripts/update_kalshi_series.py` rebuilds the file from the API (`--check` only compares),
-and `load_kalshi_series(path)` or `PMFEES_KALSHI_SERIES_FILE` reads an updated copy.
+and `load_kalshi_series(path)` or `PMFEES_KALSHI_SERIES_FILE` reads an updated copy. The script refuses
+a response with a cursor, or with over 10 % fewer series than the current file.
 
 ```bash
 pmfees kalshi --price 0.50 --contracts 100 --series KXMLBGAME
