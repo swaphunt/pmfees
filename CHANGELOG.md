@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-22)
 
 No rate or rounding changes. **Two changes can make a call fail that returned a number before:**
 
@@ -25,6 +25,8 @@ Other changes:
 - `scripts/update_kalshi_series.py` stops without writing when the API response has a cursor, or has
   over 10 % fewer series than the current file. `--allow-fewer-series` accepts a real drop.
 - Dependabot waits 7 days before it proposes a new version.
+- The release workflow runs the tests in their own job, so the test dependencies never share a runner
+  with the files that are published.
 
 ## 0.5.4 (2026-12-21)
 

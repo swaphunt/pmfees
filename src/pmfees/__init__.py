@@ -6,7 +6,7 @@ All rates, tiers, multipliers and rounding rules come from ``prediction_market_f
 
 from __future__ import annotations
 
-__version__ = "0.5.4"
+__version__ = "0.6.0"
 
 from .core import (
     PLATFORMS,
