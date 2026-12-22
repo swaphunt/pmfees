@@ -9,6 +9,10 @@ so pmfees treats any series that is not listed as standard.
     python3 scripts/update_kalshi_series.py --input series.json  # use a saved API response
     python3 scripts/update_kalshi_series.py --check            # exit 1 if the file is out of date
 
+A response with a non-empty ``cursor`` (more pages) or with over 10 % fewer series than the current
+file is refused, because a partial response would turn the missing series into standard ones. Pass
+``--allow-fewer-series`` when Kalshi really has removed that many.
+
 Only the standard library is used. The fee schedule PDF on kalshi.com is not fetched (it sits
 behind a bot challenge); its URL and version are copied from prediction_market_fees.json.
 """
@@ -30,6 +34,7 @@ API = "https://external-api.kalshi.com/trade-api/v2/series"
 DOC = "https://docs.kalshi.com/api-reference/market/get-series"
 USER_AGENT = "pmfees-series-update (+https://github.com/swaphunt/pmfees)"
 DEFAULT = {"fee_type": "quadratic", "multiplier": 1}
+MAX_DROP_PERCENT = 10
 
 # Kalshi OpenAPI, Series.fee_type: "'quadratic' is described by the General Trading Fees Table,
 # 'quadratic_with_maker_fees' is described by the General Trading Fees Table with maker fees
@@ -62,6 +67,8 @@ def build(api: dict, as_of: str) -> dict:
     series = api.get("series")
     if not isinstance(series, list) or not series:
         raise SystemExit("Get Series List: 'series' is missing or empty")
+    if api.get("cursor"):
+        raise SystemExit("Get Series List: the response has a cursor, so it is only one page of the list")
     kalshi = json.loads(RATES.read_text(encoding="utf-8"))["kalshi"]
     out: dict[str, dict] = {}
     for s in series:
@@ -97,6 +104,14 @@ def build(api: dict, as_of: str) -> dict:
     }
 
 
+def check_total(old: int, new: int) -> None:
+    if new * 100 < old * (100 - MAX_DROP_PERCENT):
+        raise SystemExit(
+            f"Get Series List: {new} series, over {MAX_DROP_PERCENT} % fewer than the {old} in "
+            f"{TARGET.name}; pass --allow-fewer-series if that is right"
+        )
+
+
 def render(data: dict) -> str:
     # allow_nan=False: NaN and Infinity are not JSON; refuse them instead of writing them to the file.
     return json.dumps(data, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
@@ -107,9 +122,16 @@ def main() -> int:
     p.add_argument("--input", type=Path, help="saved Get Series List response instead of fetching")
     p.add_argument("--as-of", default=dt.date.today().isoformat(), help="date of the API response")
     p.add_argument("--check", action="store_true", help="compare with the file; write nothing")
+    p.add_argument(
+        "--allow-fewer-series",
+        action="store_true",
+        help=f"accept a response with over {MAX_DROP_PERCENT} %% fewer series than the current file",
+    )
     args = p.parse_args()
     api = json.loads(args.input.read_text(encoding="utf-8")) if args.input else fetch()
     new = build(api, args.as_of)
+    if TARGET.exists() and not args.allow_fewer_series:
+        check_total(json.loads(TARGET.read_text(encoding="utf-8"))["series_total"], new["series_total"])
     if args.check:
         old_fees, new_fees = (
             {t: (s["fee_type"], s["multiplier"]) for t, s in d["series"].items()}

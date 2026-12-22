@@ -149,7 +149,7 @@ def load_kalshi_series(path: str | os.PathLike[str] | None = None) -> KalshiSeri
         label = "bundled kalshi_series.json"
     try:
         data = json.loads(text, parse_float=Decimal)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:  # RecursionError: nested too deeply
         raise RatesError(f"{label}: not valid JSON ({exc})") from exc
     if not isinstance(data, dict):
         raise RatesError(f"{label}: expected a JSON object")
