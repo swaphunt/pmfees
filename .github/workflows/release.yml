@@ -1,10 +1,12 @@
 # Publishes pmfees to PyPI when a tag like v0.1.0 is pushed, with PyPI Trusted Publishing (OIDC):
 # no PyPI token is stored anywhere. Each file gets a PEP 740 attestation.
 #
-# Two jobs: `build` checks the tag, runs the tests, builds and smoke-tests the wheel, and uploads dist/
-# as an artifact; it has no id-token permission. `publish` only downloads that artifact and uploads it
-# to PyPI; it does not check out or run any code of the repository. The `pypi` environment has a
-# required reviewer, so the publish job waits for approval in GitHub before anything is uploaded.
+# Three jobs: `test` runs the tests and uploads nothing, so the test dependencies never share a runner
+# with the files that are published. `build` starts on a clean runner after `test`: it checks the tag,
+# builds and smoke-tests the wheel, and uploads dist/ as an artifact; it has no id-token permission.
+# `publish` only downloads that artifact and uploads it to PyPI; it does not check out or run any code
+# of the repository. The `pypi` environment has a required reviewer, so the publish job waits for
+# approval in GitHub before anything is uploaded.
 name: release
 
 on:
@@ -15,7 +17,19 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.13.8"
+      - run: uv run --with pytest==9.2.0 pytest -q
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -29,8 +43,6 @@ jobs:
           version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/pmfees/__init__.py)
           test "v${version}" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != v${version}"; exit 1; }
           grep -q "^## ${version} " CHANGELOG.md || { echo "CHANGELOG.md has no entry for ${version}"; exit 1; }
-      - name: Tests
-        run: uv run --with pytest==9.2.0 pytest -q
       - run: uv build
       - name: Smoke test the wheel
         run: cd /tmp && uv tool run --isolated --from "$GITHUB_WORKSPACE"/dist/pmfees-*.whl pmfees kalshi --price 0.50 --contracts 1
