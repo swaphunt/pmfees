@@ -208,7 +208,7 @@
     ]
   },
   "kalshi": {
-    "as_of": "2026-12-12",
+    "as_of": "2026-12-25",
     "name": "Kalshi",
     "source_url": "https://kalshi.com/docs/kalshi-fee-schedule.pdf",
     "source_date": "2026-07-07",
@@ -231,7 +231,7 @@
       "broker_source_url": "https://docs.kalshi.com/getting_started/fee_rounding"
     },
     "notes": [
-      "M is a per-series multiplier (1, 0.5 or 0); default 1 for taker fees, 0 for maker fees.",
+      "M is a per-series multiplier (1, 0.5 or 0); default 1 for taker fees, 0 for maker fees. Exception: combos (excluding uncorrelated NFL combos) have maker multiplier 2 and taker multiplier 1 (Non-Standard Fees table, KXMVE, in the fee schedule PDF, 7.7.26, p. 8).",
       "Source for the multipliers: Kalshi's API, which sets fee_multiplier on each series (GET https://external-api.kalshi.com/trade-api/v2/series, documented at https://docs.kalshi.com/api-reference/market/get-series-list). Checked 2026-12-12: 0.5 on MLB series such as KXMLBGAME, KXMLBHR and KXMLBTB, 1 on almost all other series, 0 on a few.",
       "The General Trading Fees Table in the fee schedule PDF (7.7.26) lists KXMLBGAME with a multiplier of 1 and has no 0.5. We follow the API, because that is the value Kalshi itself applies per series."
     ]
