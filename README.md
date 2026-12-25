@@ -312,6 +312,9 @@ fee("kalshi", 0.50, 100, series="KXHIGHNY").fee  # Decimal('1.7500')  not listed
 ```
 
 A ticker that is not in the file gets the standard structure, with a note in `FeeResult.notes`.
+Combos (except uncorrelated NFL combos) have their own maker fee, 0.5 × the taker fee, so price a combo
+maker order with the full series (`series="KXMVECROSSCATEGORY"`); a `KXMVE` ticker that is not in the file
+raises `ValueError` for makers (Kalshi fee schedule 7.7.26, page 8, Non-Standard Fees).
 `kalshi_series("KXMLBGAME")` returns the entry itself. Kalshi can change a series' fees at any time;
 `python3 scripts/update_kalshi_series.py` rebuilds the file from the API (`--check` only compares),
 and `load_kalshi_series(path)` or `PMFEES_KALSHI_SERIES_FILE` reads an updated copy. The script refuses

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 (2026-12-25)
+
+No rate or rounding changes. **One change can make a call fail that returned a number before:**
+
+- **Breaking: a Kalshi combo series that is not in `kalshi_series.json` raises `ValueError` for makers.**
+  Before, `series="KXMVE"` with `maker=True` was priced as a standard series: a fee of $0, while combo
+  makers pay 0.5 × the taker fee ($0.875 on 100 contracts at $0.50). This applies to every unlisted
+  ticker that starts with `KXMVE`, in `fee()`, `fill_fees()`, `break_even()` and the CLI. Pass the full
+  series, e.g. `KXMVECROSSCATEGORY`. Takers and all other unlisted series are unchanged.
+
+Other changes:
+
+- `multiplier=2` is still refused; for makers the error now points to `series=` for combos.
+- Kalshi "current as of" date 2026-12-25, with a note on combo maker fees in the rates file.
+
 ## 0.6.0 (2026-12-22)
 
 No rate or rounding changes. **Two changes can make a call fail that returned a number before:**

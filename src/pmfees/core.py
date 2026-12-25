@@ -339,7 +339,10 @@ def fee(
       ``series`` is a series, event or market ticker (``"KXMLBGAME"``) or a
       ``KalshiSeries``: M and whether makers pay come from Kalshi's per-series
       ``fee_type`` and ``fee_multiplier`` (``kalshi_series.json``). Give either
-      ``series`` or ``multiplier``.
+      ``series`` or ``multiplier``. Combos (except uncorrelated NFL combos) have their own
+      maker fee, 0.5 × the taker fee, so price a combo maker order with the full series
+      (``series="KXMVECROSSCATEGORY"``); a ``KXMVE`` ticker that is not in the file raises
+      ``ValueError`` for makers (Kalshi fee schedule 7.7.26, page 8, Non-Standard Fees).
     * ``polymarket-us``: ``tier`` is 1-4, ``"new"`` (first 7 days) or ``"api"`` (orders
       placed through the API, a flat coefficient from 2026-11-26 02:45 UTC), or give
       ``volume_30d`` (trailing 30-day taker volume in USD). Default: Tier 1, the highest
@@ -393,6 +396,11 @@ def fee(
                 raise ValueError("give either series or multiplier, not both")
             table = default_kalshi_series()
             s = series if isinstance(series, KalshiSeries) else table.lookup(series)
+            if maker and not s.listed and s.ticker.startswith("KXMVE"):
+                raise ValueError(
+                    f"{s.ticker} is not in kalshi_series.json ({table.as_of}), and Kalshi combos (KXMVE...) "
+                    "have their own maker fee; pass the full series ticker, e.g. KXMVECROSSCATEGORY"
+                )
             m = s.multiplier
             # Kalshi OpenAPI: maker fee = the taker formula × 0.25 (0.5 for combo maker fees),
             # × M; 0.07 × 0.25 is the fee schedule's maker rate 0.0175.
@@ -414,7 +422,8 @@ def fee(
             base = k.maker_rate if maker else k.taker_rate
         if m not in k.multipliers:
             allowed = ", ".join(str(x) for x in k.multipliers)
-            raise ValueError(f"unknown Kalshi series multiplier {m}; the rates file lists: {allowed}")
+            hint = "; for combo maker fees pass series=, e.g. KXMVECROSSCATEGORY" if maker else ""
+            raise ValueError(f"unknown Kalshi series multiplier {m}; the rates file lists: {allowed}{hint}")
         coefficient = m * base
         details["base_rate"] = str(base)
         details["multiplier"] = str(m)

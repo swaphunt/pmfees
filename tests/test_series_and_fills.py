@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from collections.abc import Callable
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
@@ -136,6 +137,55 @@ class SeriesFeeTest(unittest.TestCase):
         self.assertEqual(r.fee, D("1.75"))
         self.assertIn("standard structure", r.notes[0])
         self.assertIn("not listed", r.details["series_fee_type"])
+
+    def test_unlisted_combo_is_refused_for_makers(self) -> None:
+        # Kalshi fee schedule 7.7.26, page 8, Non-Standard Fees: combos have their own maker fee.
+        calls: dict[str, Callable[[str | KalshiSeries], object]] = {
+            "fee": lambda s: fee("kalshi", "0.50", 100, maker=True, series=s),
+            "fill_fees": lambda s: fill_fees("kalshi", [("0.50", 100)], maker=True, series=s),
+            "fill_fees, maker per fill": lambda s: fill_fees(
+                "kalshi", [{"price": "0.50", "contracts": 100, "maker": True}], series=s
+            ),
+            "break_even": lambda s: break_even("kalshi", "0.50", 100, maker=True, series=s),
+        }
+        for name, call in calls.items():
+            for series in ("KXMVE", "kxmve-26dec25-x", "KXMVENEW", kalshi_series("KXMVE")):
+                with (
+                    self.subTest(call=name, series=series),
+                    self.assertRaisesRegex(ValueError, "own maker fee.*full series.*KXMVECROSSCATEGORY"),
+                ):
+                    call(series)
+
+    def test_unlisted_combo_is_refused_for_makers_in_the_cli(self) -> None:
+        import contextlib
+        import io
+
+        args = ["kalshi", "--price", "0.50", "--contracts", "100", "--series", "KXMVE"]
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(main([*args, "--maker"]), 2)
+        self.assertIn("KXMVECROSSCATEGORY", err.getvalue())
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(args), 0)
+        self.assertIn("Kalshi taker fee: $1.75", out.getvalue())
+
+    def test_combo_fees(self) -> None:
+        combo = "KXMVECROSSCATEGORY"
+        self.assertEqual(fee("kalshi", "0.50", 100, maker=True, series=combo).fee, D("0.875"))
+        self.assertEqual(fee("kalshi", "0.50", 100, series=combo).fee, D("1.75"))
+        # Takers in an unlisted combo, and makers in any other unlisted series, are unchanged.
+        self.assertEqual(fee("kalshi", "0.50", 100, series="KXMVE").fee, D("1.75"))
+        r = fee("kalshi", "0.50", 100, maker=True, series="KXHIGHNY")
+        self.assertEqual(r.fee, 0)
+        self.assertIn("standard structure", r.notes[0])
+
+    def test_multiplier_2_points_makers_to_series(self) -> None:
+        with self.assertRaisesRegex(ValueError, "multiplier 2;.*combo maker fees pass series="):
+            fee("kalshi", "0.50", 100, maker=True, multiplier=2)
+        with self.assertRaisesRegex(ValueError, "multiplier 2;") as cm:
+            fee("kalshi", "0.50", 100, multiplier=2)
+        self.assertNotIn("series=", str(cm.exception))
 
     def test_series_object(self) -> None:
         s = KalshiSeries("KXX", "quadratic", D("0.5"), D(0))
