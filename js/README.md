@@ -4,10 +4,6 @@ Exact trading fees for the prediction market platforms **Kalshi**, **Polymarket 
 **polymarket.com** (international), for Node and the browser. It does the same calculations as the
 [Python package pmfees](https://github.com/swaphunt/pmfees).
 
-```bash
-npm install pmfees
-```
-
 Node 20 or newer, or a current browser. No dependencies.
 
 ```js
@@ -78,6 +74,10 @@ The platform names are `kalshi`, `polymarket-us` and `polymarket`.
 `breakEven()` also takes `tick`, the price step of the exit price (default `"0.01"`). `fillFees()`
 also takes `sameOrder` (default `true`). Pass `false` for fills from different orders.
 
+A fill is `[price, contracts]` or an object with `price`, `contracts` and optionally `maker` and
+`at`. Other fields of the object are ignored, so you can pass your own trade records. A misspelled
+`maker` or `at` is ignored too.
+
 `at` is a `Date` or an ISO 8601 string with an offset: `YYYY-MM-DDTHH:MM`, optionally seconds and a
 fraction, then `Z`, `±HH`, `±HHMM` or `±HH:MM`.
 
@@ -100,9 +100,10 @@ console.log(polymarketRebate("maker", 100, { tier: "Tier 4", at: "2026-11-21T00:
 
 ## Errors
 
-Input that cannot be priced throws. There is no fallback fee. A bad value throws `RangeError`, a
-wrong type or a misspelled option throws `TypeError`, and a broken rate file throws `RatesError`,
-which is a `RangeError`.
+Input that cannot be priced throws. There is no fallback fee. A bad value throws `RangeError`,
+including a `maker` or `sameOrder` that is not `true` or `false`. A price or count of the wrong type
+and a misspelled option throw `TypeError`. A broken rate file throws `RatesError`, which is a
+`RangeError`.
 
 ## CommonJS, TypeScript and browsers
 
@@ -135,7 +136,7 @@ In a browser, use it with a bundler or an import map. It reads no files and uses
 ## Rates
 
 The rates are bundled in the package. Every result has `ratesAsOf`, and `defaultRates()` and
-`defaultKalshiSeries()` give the dates and sources. The newest rates in 0.7.0:
+`defaultKalshiSeries()` give the dates and sources. The newest rates in this release:
 
 | Platform | Rates current as of | Source |
 |---|---|---|

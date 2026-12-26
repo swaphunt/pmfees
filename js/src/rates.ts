@@ -158,7 +158,8 @@ const mapping = <T>(v: unknown, value: (x: unknown, key: string) => T): Record<s
 function effective(value: unknown, where: string): string {
   const text = show(value).trim();
   const us = parseIso(text);
-  if (typeof us !== "bigint") {
+  // Python's rate file reader takes "Z" but not "z".
+  if (typeof us !== "bigint" || text.endsWith("z")) {
     throw new RatesError(`${where}: not an ISO 8601 time with a timezone: ${repr(text)}`);
   }
   return new Instant(us).iso();

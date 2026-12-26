@@ -787,16 +787,18 @@ def rate_files(seed: int) -> tuple[list[str], list[Case]]:
         variant(rounding("polymarket_global", mode, 2, None))
 
     def future(d: Any) -> None:
+        # After whatever the file already schedules, so the variant stays valid when rates are added.
+        later = max(EFFECTIVE) + timedelta(days=90)
         d["polymarket_us"]["schedule"].append(
             {
-                "effective": "2027-03-01T00:00:00+02:00",
+                "effective": later.astimezone(timezone(timedelta(hours=2))).isoformat(),
                 "source_url": "https://example.com/us",
                 "taker_tiers_30d_volume_usd": [{"below": 5, "theta": 0.2}, {"below": None, "theta": 0}],
             }
         )
         d["polymarket_global"]["schedule"].append(
             {
-                "effective": "2027-03-01T00:00:00Z",
+                "effective": later.isoformat(),
                 "source_url": "https://example.com/g",
                 "rates": {"Sports": 1},
             }
@@ -820,6 +822,7 @@ def rate_files(seed: int) -> tuple[list[str], list[Case]]:
         .replace("10000\n", "1E4\n")
         .replace("0.0\n", "0.000\n")
     )
+    texts.append(RATES_TEXT.replace('"Geopolitics": 0.0', '"Geopolitics": -0'))
     usable = len(texts)
 
     broken: list[Callable[[Any], None]] = [
@@ -842,6 +845,7 @@ def rate_files(seed: int) -> tuple[list[str], list[Case]]:
         lambda d: d["polymarket_us"].update(new_accounts="Θ = Infinity"),
         lambda d: d["polymarket_us"]["schedule"][0].update(effective="2026-11-26T02:45:00"),
         lambda d: d["polymarket_us"]["schedule"][0].update(effective="soon"),
+        lambda d: d["polymarket_us"]["schedule"][0].update(effective="2026-11-26T02:45:00z"),
         lambda d: d["polymarket_us"]["schedule"].append(d["polymarket_us"]["schedule"][0]),
         lambda d: d["polymarket_global"].update(rates=["Crypto"]),
         lambda d: d["polymarket_global"].update(notes=5),
@@ -869,8 +873,8 @@ def rate_files(seed: int) -> tuple[list[str], list[Case]]:
         lambda d: d.update(series_total="abc"),
         lambda d: d["default"].update(fee_type="flat"),
         lambda d: d["default"].update(multiplier=" 0.5 "),
-        lambda d: d["series"]["KXA100MON"].update(multiplier=-1),
-        lambda d: d["series"]["KXA100MON"].update(fee_type="flat"),
+        lambda d: next(iter(d["series"].values())).update(multiplier=-1),
+        lambda d: next(iter(d["series"].values())).update(fee_type="flat"),
         lambda d: d.pop("series"),
     ]
     for change in series:

@@ -33,8 +33,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
-    "prepack": "npm run build",
-    "prepublishOnly": "node scripts/build.mjs --check-dates"
+    "prepack": "node scripts/build.mjs --check-dates"
   },
   "devDependencies": {
     "typescript": "6.0.3"

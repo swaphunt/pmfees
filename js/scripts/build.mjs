@@ -2,7 +2,7 @@
 // pull requests), so they are copied into the package here and the copy is not committed.
 //
 //   node scripts/build.mjs                  build
-//   node scripts/build.mjs --check-dates    also fail if README.md gives other rate dates
+//   node scripts/build.mjs --check-dates    also fail if README.md gives other rate dates (npm pack)
 import { execFileSync } from "node:child_process";
 import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

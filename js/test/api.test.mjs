@@ -50,6 +50,16 @@ test("a Date picks the same rates as its ISO text", () => {
   assert.throws(() => fee("polymarket-us", "0.5", 100, { at: new Date("never") }), { name: "RangeError" });
 });
 
+test("a tier or series of the wrong shape is refused, not guessed at", () => {
+  const at = "2026-12-01T00:00Z";
+  for (const tier of [["2"], [2], [[4]], {}]) {
+    assert.throws(() => fee("polymarket-us", "0.5", 10, { tier, at }), { name: "TypeError" });
+  }
+  for (const series of [{ ticker: "KXMLBGAME", multiplier: "1" }, ["KXMLBGAME"], 5]) {
+    assert.throws(() => fee("kalshi", "0.5", 10, { series }), { name: "TypeError" });
+  }
+});
+
 test("only ASCII digits are read", () => {
   assert.throws(() => fee("kalshi", "0.５", 100), { name: "RangeError" });
   assert.throws(() => fee("polymarket-us", "0.5", 100, { tier: "٢" }), { name: "RangeError" });
@@ -57,7 +67,7 @@ test("only ASCII digits are read", () => {
 
 test("other rates come from parseRates(), and the bundled ones cannot be changed", () => {
   const text = read("../src/pmfees/data/prediction_market_fees.json");
-  const rates = parseRates(text.replace('"taker_rate": 0.07', '"taker_rate": 0.05'));
+  const rates = parseRates(text.replace(/"taker_rate": [\d.]+/, '"taker_rate": 0.05'));
   assert.equal(fee("kalshi", "0.50", 100, { rates }).fee, "1.2500");
   assert.throws(() => parseRates("{}"), pmfees.RatesError);
   assert.throws(() => {

@@ -255,6 +255,8 @@ function usTier(us: UsPeriod, tier: unknown, volume30d: unknown, firstChange: st
     const first = us.tiers[0] as UsPeriod["tiers"][number];
     return [dec(first.theta), `Tier ${first.number} (default: the highest coefficient)`];
   }
+  // String(["2"]) is "2", which would price an array as Tier 2.
+  if (typeof tier === "object") throw new TypeError("tier must be a number or a string");
   const name = typeof tier === "string" ? strip(short(tier, "tier")).toLowerCase() : "";
   if (name === "new" || name === "new-account" || name === "new_account") {
     return [dec(us.newAccountTheta), `New account (${us.newAccountNote})`];
@@ -351,6 +353,12 @@ const basePeriods = (r: Rates) => {
   return { global, us: usPeriod };
 };
 
+function isSeries(value: unknown): value is KalshiSeries {
+  const s = value as Partial<KalshiSeries>;
+  const texts = [s.ticker, s.feeType, s.multiplier, s.makerShare];
+  return texts.every((text) => typeof text === "string") && typeof s.listed === "boolean";
+}
+
 /** Options inside the module: `at` may already be an `Instant`, and nothing is typed yet. */
 type Resolved = Partial<Omit<FeeOptions, "at">> & { at?: unknown };
 
@@ -414,7 +422,7 @@ function priced(platform: string, price: unknown, contracts: unknown, o: Resolve
     if (series != null) {
       if (multiplier != null) throw new RangeError("give either series or multiplier, not both");
       const table = defaultKalshiSeries();
-      if (typeof series !== "string" && (typeof series !== "object" || typeof series.ticker !== "string")) {
+      if (typeof series !== "string" && !isSeries(series)) {
         throw new TypeError("series must be a ticker string or a KalshiSeries");
       }
       s = typeof series === "string" ? table.lookup(series) : series;

@@ -29,7 +29,10 @@ export function parseFile(text: string, label: string): Obj {
     );
     data = JSON.parse(tagged, (_key, v) => {
       const literal = (v as Obj | null)?.["\0number"];
-      return typeof literal === "string" ? new JsonNumber(dec(literal), /^-?\d+$/.test(literal)) : v;
+      if (typeof literal !== "string") return v;
+      const integer = /^-?\d+$/.test(literal);
+      // Python reads the integer -0 as 0, but keeps the sign of -0.0.
+      return new JsonNumber(dec(integer && literal === "-0" ? "0" : literal), integer);
     });
   } catch (error) {
     throw new RatesError(`${label}: not valid JSON (${(error as Error).message})`);
@@ -68,7 +71,8 @@ export function str(obj: Obj, key: string): string {
 
 export function show(v: unknown): string {
   if (v instanceof JsonNumber) return v.value.toString();
-  return typeof v === "object" ? JSON.stringify(v) : String(v);
+  if (typeof v === "object" && v !== null) throw new TypeError("expected a single value, got an object or a list");
+  return String(v);
 }
 
 export function nonNegative(d: Dec | "nonfinite", where: string, shown: unknown): Dec {
