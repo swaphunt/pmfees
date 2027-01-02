@@ -109,8 +109,10 @@ class TinyNumberTest(unittest.TestCase):
                 self.assertIn("price must be at least 0.0001", err)
 
     def test_smallest_and_largest_price_can_be_printed(self) -> None:
-        for price in ("0.0001", "0.9999", "0." + "9" * 40):
+        for price in ("0.0001", "0.9999"):
             self.assertEqual(fee("kalshi", price, 1).breakdown()["price"], price)
+        long = "0." + "9" * 40  # more decimals than Kalshi prices have
+        self.assertEqual(fee("polymarket-us", long, 1).breakdown()["price"], long)
 
     def test_vanishing_contract_count_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "contracts must be a multiple of 0.01"):

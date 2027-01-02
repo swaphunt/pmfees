@@ -117,6 +117,11 @@ class ReadmeTest(unittest.TestCase):
             row = f"| Polymarket US from {p.effective:%Y-%m-%d %H:%M} UTC | <{p.source_url}> | {p.as_of} |"
             self.assertIn(row, self.text)
 
+    def test_first_example_is_the_real_output(self) -> None:
+        found = re.search(r"```bash\n(pmfees kalshi [^\n]*)\n```\n\n```text\n(.*?)```", self.text, re.S)
+        assert found is not None
+        self.assertEqual(found[2], cli(*found[1].split()[1:]))
+
     def test_cli_examples(self) -> None:
         examples = [
             ("kalshi --price 0.50 --contracts 100", "Kalshi taker fee: $1.75 (3.50% of trade value at 50¢)"),

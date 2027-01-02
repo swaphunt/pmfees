@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.8.0 (2027-01-02)
+
+No fee rates or rounding rules change. For current times, results differ only for float prices with
+rounding noise (below). **Four changes can make a call fail that returned a number before:**
+
+- **Breaking: a time before the oldest rates in the file raises `ValueError`** (old dates were priced
+  with the oldest rates in the file, without a warning). The bundled file starts at 2026-11-14 00:00 ET
+  (05:00 UTC) for Polymarket US and 2026-11-08 00:00 UTC for polymarket.com. A Polymarket US order at
+  2025-12-25 got $2.38 for 100 contracts at $0.50, although the coefficient was not 0.095 then. This
+  applies to `fee()`, `fill_fees()`, `break_even()`, `polymarket_rebate()`,
+  `polymarket_rebate_tier()` and the CLI. The polymarket.com date is the day those rates were checked:
+  the file has no evidence for them from earlier.
+- **Breaking: an unknown category in `polymarket_rebate()` raises `ValueError`**, with the same message
+  as in `fee()`. Before, `category="Combo"` or any other unknown name got the full maker rebate, while
+  `Combos` earns none.
+- **Breaking: a Kalshi price with more than 4 decimals raises `ValueError`**, as does a `break_even()`
+  tick that is not a multiple of 0.0001 on Kalshi. Kalshi prices are in dollars with at most 4
+  decimals. This refuses an average price over several fills: give the price of each fill to
+  `fill_fees()`. A string such as `"0.06999999999999995"` is refused too; floats are handled as below.
+- **Breaking: a rates file with an invalid `rates_from` raises `RatesError`.**
+
+Rates files have a new optional field, `rates_from`, on `polymarket_us` and `polymarket_global`: the
+oldest time the file has rates for, in ISO 8601 with a timezone. A file of your own without it sets no
+limit, as before. Add the field to have old times refused.
+
+**Float noise in prices is removed, which changes some results.** A `float` price (a JavaScript
+number), or `break_even()` tick, within 1e-9 of a multiple of 0.0001 now counts as that multiple, so
+`1 - 0.93` is 0.07. Strings, `Decimal` and `int` are taken as written. This applies to all three
+platforms and `weighted_volume()`. Before, the noise could move a rounded fee:
+
+- Polymarket US, 200 contracts at `0.050000000000000044`: $1.05, now $1.04 as for `"0.05"`.
+- polymarket.com (Sports), 1 contract at `0.06999999999999995`: $0.00325, now $0.00326 as for `"0.07"`.
+
+A float such as `1 - 0.9999`, which was refused as below 0.0001, is now priced.
+
+Other changes:
+
+- `pmfees rates` shows the rates date of each platform and period and where the rates start, instead of
+  one older date for the whole file. Its first line is now `Rates file: ...`.
+- The README's first example shows the current output.
+- The source distribution includes `scripts/`, which the tests use.
+- `scripts/update_kalshi_series.py --check` reports a changed `series_total`.
+- The JavaScript package in `js/` has the same changes; it throws `RangeError` where Python raises
+  `ValueError`.
+
 ## 0.7.0 (2026-12-25)
 
 No rate or rounding changes. **One change can make a call fail that returned a number before:**

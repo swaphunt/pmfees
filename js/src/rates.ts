@@ -80,6 +80,8 @@ export interface PolymarketGlobal {
   /** Date these rates were last checked against `sourceUrl`. */
   readonly asOf: string;
   readonly schedule: readonly GlobalPeriod[];
+  /** Oldest fill time the file has rates for (null: the file sets no limit). */
+  readonly ratesFrom: string | null;
 }
 
 export interface PolymarketUs {
@@ -96,6 +98,8 @@ export interface PolymarketUs {
   readonly notes: readonly string[];
   readonly asOf: string;
   readonly schedule: readonly UsPeriod[];
+  /** Oldest order time the file has rates for (null: the file sets no limit). */
+  readonly ratesFrom: string | null;
 }
 
 export interface Kalshi {
@@ -170,6 +174,17 @@ function ordered(periods: { effective: string | null }[], when: string, where: s
   if (last && (parseIso(when) as bigint) <= (parseIso(last) as bigint)) {
     throw new RatesError(`${where}: schedule must be ordered by effective time`);
   }
+}
+
+function ratesFrom(obj: Obj, where: string, schedule: readonly { effective: string | null }[]): string | null {
+  const value = obj.rates_from ?? null;
+  if (value === null) return null;
+  const when = effective(value, `${where}.rates_from`);
+  const first = schedule[0]?.effective;
+  if (first && (parseIso(when) as bigint) > (parseIso(first) as bigint)) {
+    throw new RatesError(`${where}.rates_from: must not be later than the first change in schedule`);
+  }
+  return when;
 }
 
 function rebateTiers(raw: unknown, where: string): RebateTier[] {
@@ -309,6 +324,8 @@ function build(data: Obj): Rates {
   const theta = newAccountTheta(newAccounts, "polymarket_us.new_accounts");
   const kalshiRounding = object(get(k, "rounding", "kalshi"));
   const asOf = show(get(data, "as_of", "root"));
+  const globalPeriods = globalSchedule(g.schedule);
+  const usPeriods = usSchedule(us.schedule, theta, newAccounts);
   const dated = (obj: Obj) => (obj.as_of ? show(obj.as_of) : asOf);
   const text = (obj: Obj, key: string, where: string) => show(get(obj, key, where));
 
@@ -325,7 +342,8 @@ function build(data: Obj): Rates {
       ),
       notes: notes(g),
       asOf: dated(g),
-      schedule: globalSchedule(g.schedule),
+      schedule: globalPeriods,
+      ratesFrom: ratesFrom(g, "polymarket_global", globalPeriods),
     },
     polymarketUs: {
       name: text(us, "name", "polymarket_us"),
@@ -339,7 +357,8 @@ function build(data: Obj): Rates {
       rounding: rounding(get(us, "rounding", "polymarket_us"), "polymarket_us.rounding"),
       notes: notes(us),
       asOf: dated(us),
-      schedule: usSchedule(us.schedule, theta, newAccounts),
+      schedule: usPeriods,
+      ratesFrom: ratesFrom(us, "polymarket_us", usPeriods),
     },
     kalshi: {
       name: text(k, "name", "kalshi"),

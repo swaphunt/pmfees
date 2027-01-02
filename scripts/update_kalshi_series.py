@@ -133,17 +133,19 @@ def main() -> int:
     if TARGET.exists() and not args.allow_fewer_series:
         check_total(json.loads(TARGET.read_text(encoding="utf-8"))["series_total"], new["series_total"])
     if args.check:
+        old = json.loads(TARGET.read_text(encoding="utf-8"))
         old_fees, new_fees = (
-            {t: (s["fee_type"], s["multiplier"]) for t, s in d["series"].items()}
-            for d in (json.loads(TARGET.read_text(encoding="utf-8")), new)
+            {t: (s["fee_type"], s["multiplier"]) for t, s in d["series"].items()} for d in (old, new)
         )
-        if old_fees == new_fees:
+        total, new_total = old["series_total"], new["series_total"]
+        if old_fees == new_fees and total == new_total:
             print(f"up to date: {len(new_fees)} non-standard series of {new['series_total']}")
             return 0
         added = sorted(set(new_fees) - set(old_fees))
         removed = sorted(set(old_fees) - set(new_fees))
         changed = sorted(t for t in set(new_fees) & set(old_fees) if new_fees[t] != old_fees[t])
-        print(f"out of date: added {added}, removed {removed}, changed {changed}")
+        totals = "" if total == new_total else f", series_total {total} -> {new_total}"
+        print(f"out of date: added {added}, removed {removed}, changed {changed}{totals}")
         return 1
     TARGET.write_text(render(new), encoding="utf-8")
     print(

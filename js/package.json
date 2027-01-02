@@ -1,6 +1,6 @@
 {
   "name": "pmfees",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Exact trading fees for Kalshi, Polymarket US and polymarket.com, with a break-even helper.",
   "keywords": ["kalshi", "polymarket", "prediction markets", "fees", "trading"],
   "license": "MIT",

@@ -27,8 +27,11 @@ Money comes out as decimal strings, so `"1.7500"` stays exact. All arithmetic is
 floating point.
 
 Prices and counts can be a string, a number or a bigint. A number means the digits `String(number)`
-shows, which is how the Python package reads a float. `0.07` is exactly 0.07, and `0.1 + 0.2` is
-0.30000000000000004. Pass strings if your prices come from arithmetic.
+shows, which is how the Python package reads a float. `0.07` is exactly 0.07.
+
+A number given as a price (or `tick`) within 1e-9 of a multiple of 0.0001, the finest price step,
+counts as that multiple, so `1 - 0.93` is 0.07 and not 0.06999999999999995. Strings are taken as
+written.
 
 ## Use
 
@@ -104,6 +107,11 @@ Input that cannot be priced throws. There is no fallback fee. A bad value throws
 including a `maker` or `sameOrder` that is not `true` or `false`. A price or count of the wrong type
 and a misspelled option throw `TypeError`. A broken rate file throws `RatesError`, which is a
 `RangeError`.
+
+An `at` before the oldest rates in the file (`rates_from`) throws `RangeError`: with the bundled rates,
+before 2026-11-14 05:00 UTC on Polymarket US and before 2026-11-08 00:00 UTC on polymarket.com. A rate
+file of your own without `rates_from` sets no limit. A Kalshi price with more than 4 decimals also
+throws. For an average price over several fills, give the price of each fill to `fillFees()`.
 
 ## CommonJS, TypeScript and browsers
 

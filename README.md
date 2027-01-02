@@ -23,8 +23,8 @@ Kalshi taker fee: $1.75 (3.50% of trade value at 50¢)
   base rate: 0.07
   multiplier: 1
   fee schedule version: 7.7.26
-  0.07 × 100 × 0.5 × (1 − 0.5) = 1.75, rounded up so that fee + position cost is a whole centicent ($0.0001): $1.75
-  rates as of 2026-11-10 · source: https://kalshi.com/docs/kalshi-fee-schedule.pdf
+  0.07 × 100 × 0.5 × (1 − 0.5) = 1.75, rounded up so that fee + position cost (buy) or proceeds − fee (sell) is a whole centicent ($0.0001): $1.75
+  rates as of 2026-12-25 · source: https://kalshi.com/docs/kalshi-fee-schedule.pdf
 ```
 
 Not modelled: Polymarket US combo fees and rebates, polymarket.com per-market `feeSchedule`
@@ -53,6 +53,11 @@ Rates current as of: Kalshi 2026-12-25 (fee schedule 7.7.26), Polymarket US 2026
 polymarket.com 2026-12-07 (in force from 2026-11-20 23:59 UTC; earlier fills use the rates as of
 2026-11-08). Each platform's date and source are in the rates file and in every result.
 Kalshi series list as of 2026-11-14.
+
+**Old times are refused.** An `at` before the oldest rates in the file raises `ValueError`: with the
+bundled rates, before 2026-11-14 05:00 UTC (00:00 ET) on Polymarket US and before 2026-11-08 00:00 UTC
+on polymarket.com. This holds for `fee()`, `fill_fees()`, `break_even()`, the rebate functions and the
+command line. Kalshi takes no `at`.
 
 ## Command line
 
@@ -136,7 +141,9 @@ b.exit_price, b.move_cents  # (Decimal('0.45'), Decimal('5.00'))
 Signature: `fee(platform, price, contracts, side="buy", tier=None, maker=False, *, category=None,
 multiplier=None, series=None, volume_30d=None, at=None, rates=None) -> FeeResult`. Platform names: `kalshi`,
 `polymarket-us`, `polymarket` (also `polymarket.com`). Prices and counts can be `str`, `int`,
-`float` or `Decimal`; floats are converted through `str`, so `0.1` means exactly 0.1.
+`float` or `Decimal`; floats are converted through `str`, so `0.1` means exactly 0.1. A `float` price
+(or `tick`) within 1e-9 of a multiple of 0.0001, the finest price step, counts as that multiple, so
+`1 - 0.93` is 0.07 and not 0.06999999999999995. Strings and `Decimal` are taken as written.
 
 `break_even(...)` takes the same arguments plus `tick`. It opens the position at `price`, then
 walks the price in `tick` steps (up for a buy, down for a sell) and returns the first exit price
@@ -435,6 +442,11 @@ or set `PMFEES_RATES_FILE=/path/to/prediction_market_fees.json`, or pass `--rate
 command line. A file with a missing field or an unknown rounding mode is rejected with a
 `RatesError` that names the field.
 
+`polymarket_us` and `polymarket_global` each take an optional `rates_from`, the oldest time the file
+has rates for (ISO 8601 with a timezone, not later than the first entry in `schedule`). An earlier
+`at` raises `ValueError`. A file without the field sets no limit: every time before the first change
+then gets the file's oldest rates.
+
 ## Development
 
 ```bash
@@ -449,6 +461,10 @@ CHANGELOG entry, and push a `v<version>` tag. The publish job waits for approval
 
 ## Limitations
 
+- A Kalshi price has at most 4 decimals ([Fixed-Point
+  Representation](https://docs.kalshi.com/getting_started/fixed_point_migration)); a finer one, such as
+  an average price over several fills, raises `ValueError`. Give the price of each fill to
+  `fill_fees()`.
 - pmfees checks `contracts` against each platform's general order size step, not the step of a single
   market. Most Polymarket US markets trade in steps of 0.01 contracts, but a few, mostly futures, trade
   whole contracts only ([Fractional Contracts](https://docs.polymarket.us/learn/trading/basics/fractional-shares.md)).

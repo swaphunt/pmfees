@@ -9,7 +9,7 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal, InvalidOperati
 from typing import Literal
 
 from .kalshi_series import KalshiSeries, default_kalshi_series
-from .rates import GlobalPeriod, Rates, RebateTier, Rounding, UsPeriod, default_rates
+from .rates import GlobalPeriod, PolymarketGlobal, Rates, RebateTier, Rounding, UsPeriod, default_rates
 
 Platform = Literal["kalshi", "polymarket-us", "polymarket"]
 Side = Literal["buy", "sell"]
@@ -38,6 +38,12 @@ DISPLAY_NAMES: dict[Platform, str] = {
 
 ONE = Decimal(1)
 MIN_TICK = Decimal("0.0001")  # smallest price step on any of the platforms (Polymarket tick size 0.0001)
+KALSHI_PRICE_STEP = Decimal("0.0001")
+"""Kalshi prices have at most 4 decimals ("fixed-point dollar strings with up to 4 decimal places",
+https://docs.kalshi.com/getting_started/fixed_point_migration)."""
+FLOAT_NOISE = Decimal("1e-9")
+"""A ``float`` price or tick closer than this to a multiple of ``MIN_TICK`` is that multiple: ``1 - 0.93``
+is 0.07, not 0.06999999999999995. ``str``, ``Decimal`` and ``int`` are taken as written."""
 MAX_TEXT_LENGTH = 200
 """Longest text accepted for a number, category, tier, platform or time (``MAX_TICKER_LENGTH`` for series)."""
 MAX_AMOUNT = Decimal("1e15")
@@ -80,8 +86,17 @@ def _amount(value: Number, what: str) -> Decimal:
     return d
 
 
+def _without_float_noise(value: Number, d: Decimal) -> Decimal:
+    """``d`` (``value`` as a ``Decimal``) on the price grid, if ``value`` is a float within noise of it."""
+    if isinstance(value, float) and 0 < d < ONE:
+        near = d.quantize(MIN_TICK)
+        if near != d and 0 < near < ONE and abs(d - near) < FLOAT_NOISE:
+            return near.normalize()
+    return d
+
+
 def _price(value: Number, what: str = "price") -> Decimal:
-    p = _num(value, what)
+    p = _without_float_noise(value, _num(value, what))
     if not ONE > p > 0:
         raise ValueError(f"{what} must be between 0 and 1 (exclusive), in dollars")
     if p < MIN_TICK:
@@ -117,6 +132,16 @@ def _when(at: When | None) -> datetime:
 
 def _utc_text(when: datetime) -> str:
     return when.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _check_rates_from(rates_from: datetime | None, when: datetime, platform: Platform) -> None:
+    # The periods in a rates file have no start of their own before the first change, so without this an
+    # old time would silently get the oldest rates in the file.
+    if rates_from is not None and when < rates_from:
+        raise ValueError(
+            f"the rates file has no {DISPLAY_NAMES[platform]} rates before {_utc_text(rates_from)}; "
+            f"at is {_utc_text(when)}"
+        )
 
 
 def platform_key(platform: str) -> Platform:
@@ -275,6 +300,15 @@ def _global_category(
     raise ValueError(f"unknown polymarket.com category {category!r}; use one of: {valid}")
 
 
+def _category(
+    g: PolymarketGlobal, period: GlobalPeriod, category: str | None
+) -> tuple[str, Decimal, str | None]:
+    """``_global_category`` with the names and labels of every period in the rates file."""
+    labels = {n: lbl for p in (*g.schedule, period) for n, lbl in p.rate_labels.items()}
+    known = dict.fromkeys(n for p in (g.base_period, *g.schedule) for n in p.rates)
+    return _global_category(period, category, known, labels)
+
+
 def _period_label(effective: datetime | None, first: datetime | None) -> str:
     """``from <effective>`` for a dated period, ``before <first change>`` for the rates before it."""
     if effective is not None:
@@ -325,7 +359,8 @@ def fee(
 ) -> FeeResult:
     """Trading fee for one order.
 
-    ``price`` is the price of the contract you trade, in dollars (0 < price < 1).
+    ``price`` is the price of the contract you trade, in dollars (0 < price < 1). A ``float`` within
+    1e-9 of a multiple of 0.0001 counts as that multiple.
     ``side`` only changes the cash flow; the fee formulas are symmetric.
 
     Platform options:
@@ -358,11 +393,20 @@ def fee(
       the rates file has only in another period uses its parent category's rate; any other
       unknown name raises ``ValueError``.
 
+    An ``at`` before the oldest rates in the file (``rates_from``; the bundled file: Polymarket US
+    2026-11-14 05:00 UTC, polymarket.com 2026-11-08 00:00 UTC) raises ``ValueError``. On Kalshi a
+    ``price`` with more than 4 decimals raises ``ValueError``.
+
     ``maker`` must be a ``bool``; anything else (``"false"``, ``1``) raises ``ValueError``.
     """
     r = rates if rates is not None else default_rates()
     key = platform_key(platform)
     p = _price(price)
+    if key == "kalshi" and p % KALSHI_PRICE_STEP != 0:
+        raise ValueError(
+            f"price must have at most 4 decimals on kalshi (steps of {KALSHI_PRICE_STEP}); "
+            "give the price of each fill, and use fill_fees() for several fills"
+        )
     c = _amount(contracts, "contracts")
     _flag(maker, "maker")
     if c <= 0:
@@ -438,6 +482,7 @@ def fee(
     elif key == "polymarket-us":
         us = r.polymarket_us
         when = _when(at)
+        _check_rates_from(us.rates_from, when, key)
         us_period = us.period_at(when)
         first_us = us.schedule[0].effective if us.schedule else None
         theta, label = _us_tier(us_period, tier, volume_30d, first_us)
@@ -455,10 +500,9 @@ def fee(
     else:
         g = r.polymarket_global
         when = _when(at)
+        _check_rates_from(g.rates_from, when, key)
         period = g.period_at(when)
-        labels = {n: lbl for p in (*g.schedule, period) for n, lbl in p.rate_labels.items()}
-        known = dict.fromkeys(n for p in (g.base_period, *g.schedule) for n in p.rates)
-        cat, rate, cat_note = _global_category(period, category, known, labels)
+        cat, rate, cat_note = _category(g, period, category)
         details["category"] = cat
         details["category_rate"] = str(rate)
         details["fill_time"] = when.isoformat().replace("+00:00", "Z")
@@ -548,11 +592,13 @@ def break_even(
     r = rates if rates is not None else default_rates()
     if at is None and platform_key(platform) in _DATED:
         at = _now()
-    t = _num(tick, "tick")
+    t = _without_float_noise(tick, _num(tick, "tick"))
     if t < MIN_TICK:
         raise ValueError(f"tick must be at least {MIN_TICK} (the smallest price step on these platforms)")
     if t >= ONE:
         raise ValueError("tick must be less than 1 (prices run from 0 to 1)")
+    if platform_key(platform) == "kalshi" and t % KALSHI_PRICE_STEP != 0:
+        raise ValueError(f"tick must be a multiple of {KALSHI_PRICE_STEP} on kalshi")
 
     def leg(leg_price: Number, leg_side: Side) -> FeeResult:
         return fee(
@@ -841,6 +887,7 @@ def _rebate_period(role: str, at: When | None, rates: Rates) -> tuple[GlobalPeri
     if role not in ("maker", "taker"):
         raise ValueError("role must be 'maker' or 'taker'")
     when = _when(at)
+    _check_rates_from(rates.polymarket_global.rates_from, when, "polymarket")
     period = rates.polymarket_global.period_at(when)
     tiers = period.maker_rebate_tiers if role == "maker" else period.taker_rebate_tiers
     if not tiers:
@@ -920,7 +967,8 @@ def polymarket_rebate(
     Diamond, Obsidian, Onyx. ``role="maker"``: ``taker_fees`` are the taker fees your eligible
     maker fills generated; tiers None, Tier 1-4. Give the tier by name (``tier="Tier 4"``) or
     by ``weighted_volume_30d`` (30-day weighted volume, see ``weighted_volume()``).
-    ``category`` ``Combos`` or ``Geopolitics`` (fee-free) earn no maker rebate.
+    ``category`` ``Combos`` or ``Geopolitics`` (fee-free) earn no maker rebate; a name that ``fee()``
+    does not know raises ``ValueError``.
 
     Example from Polymarket: a Tier 4 maker whose fills generate $100 in taker fees earns $15.
     """
@@ -941,12 +989,12 @@ def polymarket_rebate(
     fees = _amount(taker_fees, "taker_fees")
     if fees < 0:
         raise ValueError("taker_fees must be >= 0")
-    if category is not None:
-        _short(category, "category")
+    # The same names as in fee(): a misspelled one would otherwise get the full rebate.
+    name = None if category is None else _category(r.polymarket_global, period, category)[0]
     notes: list[str] = []
     amount = fees * chosen.rebate
     excluded = {c.lower() for c in period.no_maker_rebate_categories}
-    if role == "maker" and category is not None and category.strip().lower() in excluded:
+    if role == "maker" and category is not None and name is not None and name.lower() in excluded:
         amount = Decimal(0)
         notes.append(f"{category.strip()} fills earn no maker rebates.")
     if role == "maker":

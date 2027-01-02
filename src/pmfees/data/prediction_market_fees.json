@@ -2,6 +2,7 @@
   "as_of": "2026-11-08",
   "polymarket_global": {
     "as_of": "2026-11-08",
+    "rates_from": "2026-11-08T00:00:00Z",
     "name": "Polymarket (international, polymarket.com)",
     "source_url": "https://docs.polymarket.com/trading/fees",
     "formula": "fee = C × feeRate × p × (1 − p); only takers pay; C = shares, p = share price",
@@ -144,6 +145,7 @@
     "name": "Polymarket US (CFTC-regulated app)",
     "source_url": "https://docs.polymarket.us/fees",
     "effective": "2026-11-14 00:00 ET",
+    "rates_from": "2026-11-14T05:00:00Z",
     "formula": "fee = Θ × C × p × (1 − p), one curve for all markets",
     "taker_tiers_30d_volume_usd": [
       {
