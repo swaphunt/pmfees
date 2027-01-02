@@ -33,6 +33,8 @@ const ALIASES = new Map<string, Platform>([
 
 const DISPLAY_NAMES = { kalshi: "Kalshi", "polymarket-us": "Polymarket US", polymarket: "polymarket.com" };
 const MIN_TICK = dec("0.0001"); // smallest price step on any of the platforms
+// A number closer than this to a multiple of MIN_TICK is that multiple: 1 - 0.93 is 0.07.
+const FLOAT_NOISE = dec("1e-9");
 const KALSHI_PRICE_STEP = dec("0.0001"); // Kalshi prices have at most 4 decimals
 const MAX_AMOUNT = dec("1e15");
 const DATED: readonly Platform[] = ["polymarket", "polymarket-us"];
@@ -220,8 +222,18 @@ function amount(value: unknown, what: string): Dec {
   return d;
 }
 
+/** `d` (`value` as a decimal) on the price grid, if `value` is a number within noise of it. */
+function withoutFloatNoise(value: unknown, d: Dec): Dec {
+  const inside = (x: Dec) => cmp(x, ZERO) > 0 && cmp(x, ONE) < 0;
+  if (typeof value !== "number" || !inside(d)) return d;
+  const near = quantize(d, -4, "half_even");
+  const noise = cmp(near, d) !== 0 && cmp(sub(d, near), FLOAT_NOISE) < 0 && cmp(sub(near, d), FLOAT_NOISE) < 0;
+  // Without trailing zeros, as the shortest string: 0.07, not 0.0700.
+  return noise && inside(near) ? dec(near.toString().replace(/0+$/, "")) : d;
+}
+
 function priceOf(value: unknown, what = "price"): Dec {
-  const p = num(value, what);
+  const p = withoutFloatNoise(value, num(value, what));
   if (!(cmp(ONE, p) > 0 && cmp(p, ZERO) > 0)) {
     throw new RangeError(`${what} must be between 0 and 1 (exclusive), in dollars`);
   }
@@ -407,7 +419,10 @@ function priced(platform: string, price: unknown, contracts: unknown, o: Resolve
   const key = platformKey(platform);
   const p = priceOf(price);
   if (key === "kalshi" && !isMultiple(p, KALSHI_PRICE_STEP)) {
-    throw new RangeError(`price must have at most 4 decimals on kalshi (steps of ${KALSHI_PRICE_STEP})`);
+    throw new RangeError(
+      `price must have at most 4 decimals on kalshi (steps of ${KALSHI_PRICE_STEP}); ` +
+        "give the price of each fill, and use fillFees() for several fills",
+    );
   }
   const c = amount(contracts, "contracts");
   flag(maker, "maker");
@@ -597,7 +612,7 @@ export function breakEven(platform: string, price: Amount, contracts: Amount, op
   const o: Resolved = { ...rest, rates: rest.rates ?? defaultRates() };
   // Both orders use the rates in force at one time.
   if (o.at == null && DATED.includes(platformKey(platform))) o.at = instant(undefined);
-  const t = num(tick, "tick");
+  const t = withoutFloatNoise(tick, num(tick, "tick"));
   if (cmp(t, MIN_TICK) < 0) {
     throw new RangeError(`tick must be at least ${MIN_TICK} (the smallest price step on these platforms)`);
   }

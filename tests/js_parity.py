@@ -54,6 +54,7 @@ WORDING = (
     ("same_order", "sameOrder"),
     ("taker_fees", "takerFees"),
     ("True or False", "true or false"),
+    ("use fill_fees()", "use fillFees()"),
     ("pass series=", "pass series"),
     ("pass multiplier=1", "pass multiplier: 1"),
     ("or series= to", "or series to"),
@@ -320,6 +321,8 @@ class Maker:
         r = self.r
         if self.rare():
             return r.choice(ODD_NUMBERS)
+        if r.random() < 0.15:
+            return self.noisy()
         kind = r.randrange(8)
         if kind == 0:
             return f"0.{r.randrange(1, 100):02d}"
@@ -338,6 +341,22 @@ class Maker:
         if kind == 6:
             return f"{r.randrange(1, 10000)}e-4"
         return f"0.{r.randrange(1, 100):02d}5000"
+
+    def noisy(self) -> float:
+        """A float from price arithmetic, mostly a hair off the 0.0001 grid, sometimes further."""
+        r = self.r
+        cent = r.randrange(1, 99)
+        kind = r.randrange(5)
+        if kind == 0:
+            return 1 - cent / 100
+        if kind == 1:
+            return cent / 100 + 0.01
+        if kind == 2:
+            return (cent / 100 + (cent + 1) / 100) / 2
+        if kind == 3:
+            return 1 - r.randrange(1, 10000) / 10000
+        off = r.choice([1e-9, 9.99e-10, 1.001e-9, 1e-8, 1e-12])
+        return r.choice([0, 1, cent / 100]) + r.choice([off, -off])
 
     def contracts(self, platform: str) -> Any:
         r = self.r
@@ -609,7 +628,23 @@ def random_cases(seed: int, count: int) -> list[Case]:
             o = m.options(platform)
             if r.random() < 0.6:
                 o["tick"] = r.choice(
-                    ["0.01", "0.001", 0.005, "0.05", "0.5", "0.0001", "0.99", "1", "0", "x", None]
+                    [
+                        0.1 - 0.09,
+                        1 - 0.99,
+                        0.0001 + 1e-12,
+                        0.00015,
+                        "0.01",
+                        "0.001",
+                        0.005,
+                        "0.05",
+                        "0.5",
+                        "0.0001",
+                        "0.99",
+                        "1",
+                        "0",
+                        "x",
+                        None,
+                    ]
                 )
             price = m.price() if r.random() < 0.2 else f"0.{r.randrange(1, 100):02d}"
             cases.append(case("breakEven", platform, price, m.contracts(known), **o))
@@ -692,6 +727,14 @@ def chosen_cases() -> list[Case]:
     for price in ("0.1234", "0.12340000", "0.12345", "1234e-4", "12345e-5", "0." + "1" * 40):
         cases.append(case("fee", "kalshi", price, 100))
         cases.append(case("fee", "polymarket-us", price, 100, at="2026-12-01T00:00Z"))
+    for cent in range(1, 100):
+        for x in (1 - cent / 100, cent / 100 + 0.01, (cent / 100 + (cent + 1) / 100) / 2):
+            cases.append(case("fee", "kalshi", x, 200))
+            cases.append(case("fee", "polymarket-us", x, 200, at="2026-12-01T00:00Z"))
+            cases.append(case("fee", "polymarket", x, 1, category="Sports", at="2026-12-01T00:00Z"))
+            cases.append(case("weightedVolume", [[x, 1000]]))
+    for step in (0.1 - 0.09, 1 - 0.99, 0.0001, 1e-12, 0.9999999999999999):
+        cases.append(case("breakEven", "kalshi", 1 - 0.93, 100, tick=step))
     for tick in ("0.0001", "0.00010", "0.00015", "0.012345"):
         cases.append(case("breakEven", "kalshi", "0.5", 100, tick=tick))
     for category in ("Combo", "Combos", "combos", "nonsense", "", "Politics (elections)", "Other / General"):

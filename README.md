@@ -141,7 +141,9 @@ b.exit_price, b.move_cents  # (Decimal('0.45'), Decimal('5.00'))
 Signature: `fee(platform, price, contracts, side="buy", tier=None, maker=False, *, category=None,
 multiplier=None, series=None, volume_30d=None, at=None, rates=None) -> FeeResult`. Platform names: `kalshi`,
 `polymarket-us`, `polymarket` (also `polymarket.com`). Prices and counts can be `str`, `int`,
-`float` or `Decimal`; floats are converted through `str`, so `0.1` means exactly 0.1.
+`float` or `Decimal`; floats are converted through `str`, so `0.1` means exactly 0.1. A `float` price
+(or `tick`) within 1e-9 of a multiple of 0.0001, the finest price step, counts as that multiple, so
+`1 - 0.93` is 0.07 and not 0.06999999999999995. Strings and `Decimal` are taken as written.
 
 `break_even(...)` takes the same arguments plus `tick`. It opens the position at `price`, then
 walks the price in `tick` steps (up for a buy, down for a sell) and returns the first exit price
@@ -460,8 +462,9 @@ CHANGELOG entry, and push a `v<version>` tag. The publish job waits for approval
 ## Limitations
 
 - A Kalshi price has at most 4 decimals ([Fixed-Point
-  Representation](https://docs.kalshi.com/getting_started/fixed_point_migration)); a finer one raises
-  `ValueError`, also a float such as `1 - 0.93`.
+  Representation](https://docs.kalshi.com/getting_started/fixed_point_migration)); a finer one, such as
+  an average price over several fills, raises `ValueError`. Give the price of each fill to
+  `fill_fees()`.
 - pmfees checks `contracts` against each platform's general order size step, not the step of a single
   market. Most Polymarket US markets trade in steps of 0.01 contracts, but a few, mostly futures, trade
   whole contracts only ([Fractional Contracts](https://docs.polymarket.us/learn/trading/basics/fractional-shares.md)).

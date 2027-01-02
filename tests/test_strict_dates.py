@@ -8,12 +8,21 @@ import io
 import json
 import tempfile
 import unittest
+from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from pmfees import break_even, fee, fill_fees, load_rates, polymarket_rebate, polymarket_rebate_tier
+from pmfees import (
+    break_even,
+    fee,
+    fill_fees,
+    load_rates,
+    polymarket_rebate,
+    polymarket_rebate_tier,
+    weighted_volume,
+)
 from pmfees.cli import main
 from pmfees.rates import RatesError, parse_rates
 
@@ -135,14 +144,14 @@ class RebateCategoryTest(unittest.TestCase):
 
 class KalshiPriceTest(unittest.TestCase):
     def test_more_than_four_decimals(self) -> None:
-        for price in ("0.12345", "0.12340000000000000000000000000000001", 1 - 0.93):
+        for price in ("0.12345", "0.12340000000000000000000000000000001", "0.06999999999999995", 0.12345):
             with self.subTest(price=price):
                 for call in (
                     lambda p=price: fee("kalshi", p, 100),
                     lambda p=price: break_even("kalshi", p, 100),
                     lambda p=price: fill_fees("kalshi", [(p, 100)]),
                 ):
-                    with self.assertRaisesRegex(ValueError, "at most 4 decimals"):
+                    with self.assertRaisesRegex(ValueError, r"at most 4 decimals.*use fill_fees\(\)"):
                         call()
 
     def test_four_decimals_and_trailing_zeros(self) -> None:
@@ -153,6 +162,48 @@ class KalshiPriceTest(unittest.TestCase):
     def test_break_even_tick(self) -> None:
         with self.assertRaisesRegex(ValueError, "tick must be a multiple of 0.0001"):
             break_even("kalshi", "0.5", 100, tick="0.00015")
+
+
+class FloatNoiseTest(unittest.TestCase):
+    AT = "2026-12-01T00:00Z"
+    PLATFORMS: tuple[tuple[str, dict[str, Any]], ...] = (
+        ("kalshi", {}),
+        ("polymarket-us", {"at": AT}),
+        ("polymarket", {"at": AT, "category": "Sports"}),
+    )
+
+    def pairs(self) -> Iterator[tuple[float, str]]:
+        """(float from arithmetic, the price it means) for every whole cent."""
+        for c in range(1, 100):
+            yield 1 - c / 100, str(Decimal(100 - c) / 100)
+            if c < 99:
+                yield c / 100 + 0.01, str(Decimal(c + 1) / 100)
+                yield (c / 100 + (c + 1) / 100) / 2, str(Decimal(2 * c + 1) / 200)
+
+    def test_same_fee_as_the_string(self) -> None:
+        for platform, opts in self.PLATFORMS:
+            for number, text in self.pairs():
+                for contracts in (1, 200):
+                    got = fee(platform, number, contracts, **opts)
+                    want = fee(platform, text, contracts, **opts)
+                    self.assertEqual(got, want, (platform, number, contracts))
+
+    def test_only_noise_in_floats_is_removed(self) -> None:
+        opts: Any = {"at": self.AT}
+        for value in (0.12345, 0.07 + 2e-9, "0.06999999999999995", Decimal("0.06999999999999995")):
+            r = fee("polymarket-us", value, 200, **opts)
+            self.assertEqual(r.price, Decimal(str(value)))
+        self.assertEqual(fee("kalshi", 1 - 0.9999, 100).price, Decimal("0.0001"))
+        for value in (1e-12, 1 - 1e-12):  # next to 0 and 1, which are not prices
+            with self.assertRaises(ValueError):
+                fee("kalshi", value, 100)
+
+    def test_fills_tick_and_weighted_volume(self) -> None:
+        self.assertEqual(fill_fees("kalshi", [(1 - 0.93, 3)]).fee, fill_fees("kalshi", [("0.07", 3)]).fee)
+        self.assertEqual(weighted_volume([(1 - 0.93, 1000)]), weighted_volume([("0.07", 1000)]))
+        for number, text in ((1 - 0.99, "0.01"), (0.1 - 0.09, "0.01")):
+            got = break_even("kalshi", "0.5", 100, tick=number)
+            self.assertEqual(got, break_even("kalshi", "0.5", 100, tick=text))
 
 
 class SeriesCheckTest(unittest.TestCase):

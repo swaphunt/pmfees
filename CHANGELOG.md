@@ -2,8 +2,8 @@
 
 ## 0.8.0 (2027-01-02)
 
-No fee rates or rounding rules change, and results for current times are the same. **Four changes can
-make a call fail that returned a number before:**
+No fee rates or rounding rules change. For current times, results differ only for float prices with
+rounding noise (below). **Four changes can make a call fail that returned a number before:**
 
 - **Breaking: a time before the oldest rates in the file raises `ValueError`** (old dates were priced
   with the oldest rates in the file, without a warning). The bundled file starts at 2026-11-14 00:00 ET
@@ -17,13 +17,23 @@ make a call fail that returned a number before:**
   `Combos` earns none.
 - **Breaking: a Kalshi price with more than 4 decimals raises `ValueError`**, as does a `break_even()`
   tick that is not a multiple of 0.0001 on Kalshi. Kalshi prices are in dollars with at most 4
-  decimals. This also refuses floats from arithmetic, such as `1 - 0.93` (0.06999999999999995): round
-  them first, or pass strings.
+  decimals. This refuses an average price over several fills: give the price of each fill to
+  `fill_fees()`. A string such as `"0.06999999999999995"` is refused too; floats are handled as below.
 - **Breaking: a rates file with an invalid `rates_from` raises `RatesError`.**
 
 Rates files have a new optional field, `rates_from`, on `polymarket_us` and `polymarket_global`: the
 oldest time the file has rates for, in ISO 8601 with a timezone. A file of your own without it sets no
 limit, as before. Add the field to have old times refused.
+
+**Float noise in prices is removed, which changes some results.** A `float` price (a JavaScript
+number), or `break_even()` tick, within 1e-9 of a multiple of 0.0001 now counts as that multiple, so
+`1 - 0.93` is 0.07. Strings, `Decimal` and `int` are taken as written. This applies to all three
+platforms and `weighted_volume()`. Before, the noise could move a rounded fee:
+
+- Polymarket US, 200 contracts at `0.050000000000000044`: $1.05, now $1.04 as for `"0.05"`.
+- polymarket.com (Sports), 1 contract at `0.06999999999999995`: $0.00325, now $0.00326 as for `"0.07"`.
+
+A float such as `1 - 0.9999`, which was refused as below 0.0001, is now priced.
 
 Other changes:
 

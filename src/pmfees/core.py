@@ -41,6 +41,9 @@ MIN_TICK = Decimal("0.0001")  # smallest price step on any of the platforms (Pol
 KALSHI_PRICE_STEP = Decimal("0.0001")
 """Kalshi prices have at most 4 decimals ("fixed-point dollar strings with up to 4 decimal places",
 https://docs.kalshi.com/getting_started/fixed_point_migration)."""
+FLOAT_NOISE = Decimal("1e-9")
+"""A ``float`` price or tick closer than this to a multiple of ``MIN_TICK`` is that multiple: ``1 - 0.93``
+is 0.07, not 0.06999999999999995. ``str``, ``Decimal`` and ``int`` are taken as written."""
 MAX_TEXT_LENGTH = 200
 """Longest text accepted for a number, category, tier, platform or time (``MAX_TICKER_LENGTH`` for series)."""
 MAX_AMOUNT = Decimal("1e15")
@@ -83,8 +86,17 @@ def _amount(value: Number, what: str) -> Decimal:
     return d
 
 
+def _without_float_noise(value: Number, d: Decimal) -> Decimal:
+    """``d`` (``value`` as a ``Decimal``) on the price grid, if ``value`` is a float within noise of it."""
+    if isinstance(value, float) and 0 < d < ONE:
+        near = d.quantize(MIN_TICK)
+        if near != d and 0 < near < ONE and abs(d - near) < FLOAT_NOISE:
+            return near.normalize()
+    return d
+
+
 def _price(value: Number, what: str = "price") -> Decimal:
-    p = _num(value, what)
+    p = _without_float_noise(value, _num(value, what))
     if not ONE > p > 0:
         raise ValueError(f"{what} must be between 0 and 1 (exclusive), in dollars")
     if p < MIN_TICK:
@@ -347,7 +359,8 @@ def fee(
 ) -> FeeResult:
     """Trading fee for one order.
 
-    ``price`` is the price of the contract you trade, in dollars (0 < price < 1).
+    ``price`` is the price of the contract you trade, in dollars (0 < price < 1). A ``float`` within
+    1e-9 of a multiple of 0.0001 counts as that multiple.
     ``side`` only changes the cash flow; the fee formulas are symmetric.
 
     Platform options:
@@ -390,7 +403,10 @@ def fee(
     key = platform_key(platform)
     p = _price(price)
     if key == "kalshi" and p % KALSHI_PRICE_STEP != 0:
-        raise ValueError(f"price must have at most 4 decimals on kalshi (steps of {KALSHI_PRICE_STEP})")
+        raise ValueError(
+            f"price must have at most 4 decimals on kalshi (steps of {KALSHI_PRICE_STEP}); "
+            "give the price of each fill, and use fill_fees() for several fills"
+        )
     c = _amount(contracts, "contracts")
     _flag(maker, "maker")
     if c <= 0:
@@ -576,7 +592,7 @@ def break_even(
     r = rates if rates is not None else default_rates()
     if at is None and platform_key(platform) in _DATED:
         at = _now()
-    t = _num(tick, "tick")
+    t = _without_float_noise(tick, _num(tick, "tick"))
     if t < MIN_TICK:
         raise ValueError(f"tick must be at least {MIN_TICK} (the smallest price step on these platforms)")
     if t >= ONE:

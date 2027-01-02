@@ -40,9 +40,32 @@ test("money is decimal strings, and a result is plain frozen data", () => {
 test("a number means the digits String() shows, a bigint is an integer", () => {
   assert.deepEqual(fee("kalshi", 0.07, 100n), fee("kalshi", "0.07", 100));
   assert.equal(fee("kalshi", 0.5, 100.0).contracts, "100");
-  // As in Python: the float 0.1 + 0.2 is not 0.3, and it has more decimals than a Kalshi price.
-  assert.equal(fee("polymarket-us", 0.1 + 0.2, 100).price, "0.30000000000000004");
-  assert.throws(() => fee("kalshi", 0.1 + 0.2, 100), { name: "RangeError", message: /at most 4 decimals/ });
+});
+
+test("float noise in a number is removed, a string is taken as written", () => {
+  const at = "2026-12-01T00:00Z";
+  const platforms = [["kalshi", {}], ["polymarket-us", { at }], ["polymarket", { at, category: "Sports" }]];
+  const pairs = [];
+  for (let c = 1; c < 100; c++) {
+    pairs.push([1 - c / 100, String((100 - c) / 100)]);
+    if (c < 99) {
+      pairs.push([c / 100 + 0.01, String((c + 1) / 100)]);
+      pairs.push([(c / 100 + (c + 1) / 100) / 2, String((2 * c + 1) / 200)]);
+    }
+  }
+  for (const [platform, opts] of platforms) {
+    for (const [number, text] of pairs) {
+      for (const count of [1, 200]) {
+        assert.deepEqual(fee(platform, number, count, opts), fee(platform, text, count, opts), `${platform} ${number}`);
+      }
+    }
+  }
+  assert.equal(fee("polymarket-us", 0.12345, 100, { at }).price, "0.12345");
+  assert.equal(fee("polymarket-us", "0.06999999999999995", 100, { at }).price, "0.06999999999999995");
+  for (const price of ["0.06999999999999995", 0.12345]) {
+    assert.throws(() => fee("kalshi", price, 100), { name: "RangeError", message: /use fillFees\(\)/ });
+  }
+  assert.deepEqual(pmfees.breakEven("kalshi", 0.5, 100, { tick: 1 - 0.99 }), pmfees.breakEven("kalshi", "0.5", 100));
 });
 
 test("a Date picks the same rates as its ISO text", () => {
