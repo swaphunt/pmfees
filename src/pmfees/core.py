@@ -9,7 +9,16 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal, InvalidOperati
 from typing import Literal
 
 from .kalshi_series import KalshiSeries, default_kalshi_series
-from .rates import GlobalPeriod, PolymarketGlobal, Rates, RebateTier, Rounding, UsPeriod, default_rates
+from .rates import (
+    GlobalPeriod,
+    PolymarketGlobal,
+    Rates,
+    RebateTier,
+    Rounding,
+    UsPeriod,
+    _fromisoformat,
+    default_rates,
+)
 
 Platform = Literal["kalshi", "polymarket-us", "polymarket"]
 Side = Literal["buy", "sell"]
@@ -115,7 +124,7 @@ def _when(at: When | None) -> datetime:
     if isinstance(at, str):
         text = _short(at.strip(), "at")
         try:
-            at = datetime.fromisoformat(text[:-1] + "+00:00" if text[-1:] in ("Z", "z") else text)
+            at = _fromisoformat(text[:-1] + "+00:00" if text[-1:] in ("Z", "z") else text)
         except ValueError as exc:
             raise ValueError(f"at must be an ISO 8601 time, e.g. 2026-11-21T08:00:00Z; got {text!r}") from exc
     if not isinstance(at, datetime):
@@ -131,7 +140,8 @@ def _when(at: When | None) -> datetime:
 
 
 def _utc_text(when: datetime) -> str:
-    return when.strftime("%Y-%m-%d %H:%M UTC")
+    # Not %Y: before Python 3.14 it writes the year 1 as "1", not "0001".
+    return f"{when.year:04d}-{when:%m-%d %H:%M} UTC"
 
 
 def _check_rates_from(rates_from: datetime | None, when: datetime, platform: Platform) -> None:

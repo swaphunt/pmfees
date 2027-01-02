@@ -3,7 +3,7 @@
 ## 0.8.0 (2027-01-02)
 
 No fee rates or rounding rules change. For current times, results differ only for float prices with
-rounding noise (below). **Four changes can make a call fail that returned a number before:**
+rounding noise (below). **Five changes can make a call fail that returned a number before:**
 
 - **Breaking: a time before the oldest rates in the file raises `ValueError`** (old dates were priced
   with the oldest rates in the file, without a warning). The bundled file starts at 2026-11-14 00:00 ET
@@ -20,6 +20,8 @@ rounding noise (below). **Four changes can make a call fail that returned a numb
   decimals. This refuses an average price over several fills: give the price of each fill to
   `fill_fees()`. A string such as `"0.06999999999999995"` is refused too; floats are handled as below.
 - **Breaking: a rates file with an invalid `rates_from` raises `RatesError`.**
+- **Breaking on Python 3.14: a time with hour 24 (`2026-11-21T24:00Z`) is refused**, in `at` and in a
+  rates file, as on Python 3.10 to 3.13 and in JavaScript. Python 3.14 read it as 00:00 the next day.
 
 Rates files have a new optional field, `rates_from`, on `polymarket_us` and `polymarket_global`: the
 oldest time the file has rates for, in ISO 8601 with a timezone. A file of your own without it sets no
@@ -40,6 +42,8 @@ Other changes:
 - `pmfees rates` shows the rates date of each platform and period and where the rates start, instead of
   one older date for the whole file. Its first line is now `Rates file: ...`.
 - The README's first example shows the current output.
+- A year before 1000 in a message or in `pmfees rates` has four digits (`0001`) on every Python version
+  and in JavaScript.
 - The source distribution includes `scripts/`, which the tests use.
 - `scripts/update_kalshi_series.py --check` reports a changed `series_total`.
 - The JavaScript package in `js/` has the same changes; it throws `RangeError` where Python raises

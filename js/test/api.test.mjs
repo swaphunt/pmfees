@@ -93,6 +93,14 @@ test("a time before the rates in the file and an unknown rebate category are ref
   assert.throws(() => pmfees.polymarketRebate("maker", 100, rebate), { name: "RangeError", message: /unknown/ });
 });
 
+test("a year before 1000 has four digits in an error", () => {
+  for (const year of ["0001", "0999"]) {
+    const at = `${year}-01-01T00:00Z`;
+    const message = new RegExp(`; at is ${year}-01-01 00:00 UTC$`);
+    assert.throws(() => fee("polymarket-us", "0.5", 100, { at }), { name: "RangeError", message });
+  }
+});
+
 test("only ASCII digits are read", () => {
   assert.throws(() => fee("kalshi", "0.５", 100), { name: "RangeError" });
   assert.throws(() => fee("polymarket-us", "0.5", 100, { tier: "٢" }), { name: "RangeError" });

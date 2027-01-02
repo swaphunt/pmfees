@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, ROUND_HALF_UP, ROUND_UP, Decimal
@@ -24,6 +25,17 @@ _ROUNDING_WORDS = {
     "half_even": "rounded half to even (banker's rounding)",
     "half_up": "rounded half up",
 }
+
+
+# The date, one separator, hour 24.
+_HOUR_24 = re.compile(r"\d{4}-?(?:\d\d-?\d\d|W\d\d(?:-?\d)?).24", re.DOTALL)
+
+
+def _fromisoformat(text: str) -> datetime:
+    """``datetime.fromisoformat()``, refusing hour 24 as Python before 3.14 does."""
+    if _HOUR_24.match(text):
+        raise ValueError("hour must be in 0..23")
+    return datetime.fromisoformat(text)
 
 
 class RatesError(ValueError):
@@ -244,7 +256,7 @@ def _dec(value: Any, where: str) -> Decimal:
 def _effective(value: Any, where: str) -> datetime:
     text = str(value).strip()
     try:
-        when = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+        when = _fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
     except ValueError as exc:
         raise RatesError(f"{where}: not an ISO 8601 time: {value!r}") from exc
     if when.tzinfo is None:
