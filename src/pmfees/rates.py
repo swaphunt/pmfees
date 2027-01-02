@@ -124,6 +124,8 @@ class PolymarketGlobal:
     """Date these rates were last checked against ``source_url``."""
     schedule: tuple[GlobalPeriod, ...] = ()
     """Dated changes, oldest first: a fill at or after ``effective`` uses that period."""
+    rates_from: datetime | None = None
+    """Oldest fill time the file has rates for (None: the file sets no limit)."""
 
     @property
     def base_period(self) -> GlobalPeriod:
@@ -173,6 +175,8 @@ class PolymarketUS:
     """Date these rates were last checked against ``source_url``."""
     schedule: tuple[UsPeriod, ...] = ()
     """Dated changes, oldest first: an order at or after ``effective`` uses that period."""
+    rates_from: datetime | None = None
+    """Oldest order time the file has rates for (None: the file sets no limit)."""
 
     @property
     def base_period(self) -> UsPeriod:
@@ -246,6 +250,18 @@ def _effective(value: Any, where: str) -> datetime:
     if when.tzinfo is None:
         raise RatesError(f"{where}: the time needs a timezone, e.g. 2026-11-20T23:59:00Z")
     return when.astimezone(timezone.utc)
+
+
+def _rates_from(
+    obj: dict[str, Any], where: str, schedule: tuple[GlobalPeriod, ...] | tuple[UsPeriod, ...]
+) -> datetime | None:
+    if obj.get("rates_from") is None:
+        return None
+    when = _effective(obj["rates_from"], f"{where}.rates_from")
+    first = schedule[0].effective if schedule else None
+    if first is not None and when > first:
+        raise RatesError(f"{where}.rates_from: must not be later than the first change in schedule")
+    return when
 
 
 def _rebate_tiers(raw: Any, where: str) -> tuple[RebateTier, ...]:
@@ -386,6 +402,8 @@ def _parse_rates(data: dict[str, Any], path: str) -> Rates:
     new_account_theta = _new_account_theta(new_accounts, "polymarket_us.new_accounts")
     rounding_k = _get(k, "rounding", "kalshi")
     as_of = str(_get(data, "as_of", "root"))
+    g_schedule = _schedule(g.get("schedule"))
+    us_schedule = _us_schedule(us.get("schedule"), new_account_theta, new_accounts)
 
     return Rates(
         as_of=as_of,
@@ -405,7 +423,8 @@ def _parse_rates(data: dict[str, Any], path: str) -> Rates:
             },
             notes=tuple(g.get("notes", ())),
             as_of=str(g.get("as_of") or as_of),
-            schedule=_schedule(g.get("schedule")),
+            schedule=g_schedule,
+            rates_from=_rates_from(g, "polymarket_global", g_schedule),
         ),
         polymarket_us=PolymarketUS(
             name=str(_get(us, "name", "polymarket_us")),
@@ -419,7 +438,8 @@ def _parse_rates(data: dict[str, Any], path: str) -> Rates:
             rounding=_rounding(_get(us, "rounding", "polymarket_us"), "polymarket_us.rounding"),
             notes=tuple(us.get("notes", ())),
             as_of=str(us.get("as_of") or as_of),
-            schedule=_us_schedule(us.get("schedule"), new_account_theta, new_accounts),
+            schedule=us_schedule,
+            rates_from=_rates_from(us, "polymarket_us", us_schedule),
         ),
         kalshi=Kalshi(
             name=str(_get(k, "name", "kalshi")),

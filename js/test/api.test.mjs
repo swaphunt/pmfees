@@ -40,8 +40,9 @@ test("money is decimal strings, and a result is plain frozen data", () => {
 test("a number means the digits String() shows, a bigint is an integer", () => {
   assert.deepEqual(fee("kalshi", 0.07, 100n), fee("kalshi", "0.07", 100));
   assert.equal(fee("kalshi", 0.5, 100.0).contracts, "100");
-  // As in Python: the float 0.1 + 0.2 is not 0.3.
-  assert.equal(fee("kalshi", 0.1 + 0.2, 100).price, "0.30000000000000004");
+  // As in Python: the float 0.1 + 0.2 is not 0.3, and it has more decimals than a Kalshi price.
+  assert.equal(fee("polymarket-us", 0.1 + 0.2, 100).price, "0.30000000000000004");
+  assert.throws(() => fee("kalshi", 0.1 + 0.2, 100), { name: "RangeError", message: /at most 4 decimals/ });
 });
 
 test("a Date picks the same rates as its ISO text", () => {
@@ -58,6 +59,15 @@ test("a tier or series of the wrong shape is refused, not guessed at", () => {
   for (const series of [{ ticker: "KXMLBGAME", multiplier: "1" }, ["KXMLBGAME"], 5]) {
     assert.throws(() => fee("kalshi", "0.5", 10, { series }), { name: "TypeError" });
   }
+});
+
+test("a time before the rates in the file and an unknown rebate category are refused", () => {
+  const at = "2025-12-25T12:00:00Z";
+  assert.throws(() => fee("polymarket-us", "0.5", 100, { at }), { name: "RangeError", message: /2026-11-14 05:00 UTC/ });
+  const pm = { category: "Politics", at };
+  assert.throws(() => fee("polymarket", "0.5", 100, pm), { name: "RangeError", message: /2026-11-08 00:00 UTC/ });
+  const rebate = { tier: "Tier 4", category: "Combo", at: "2026-12-01T00:00Z" };
+  assert.throws(() => pmfees.polymarketRebate("maker", 100, rebate), { name: "RangeError", message: /unknown/ });
 });
 
 test("only ASCII digits are read", () => {

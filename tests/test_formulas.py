@@ -192,11 +192,11 @@ class KalshiTest(unittest.TestCase):
         self.assertEqual(fee("kalshi", "0.33", 3, rates=RATES).fee, D("0.0465"))
 
     def test_fee_plus_position_cost_is_a_whole_centicent(self) -> None:
-        # Sub-centicent position cost: 1 contract at $0.12345 costs 0.12345.
-        # Fee 0.07 × 0.12345 × 0.87655 = 0.00757478...; 0.12345 + 0.00757478 = 0.13102478
-        # rounds up to 0.1311, so the fee is 0.00765 (rounding the fee alone would give 0.0076).
-        r = fee("kalshi", "0.12345", 1, rates=RATES)
-        self.assertEqual(r.fee, D("0.00765"))
+        # Sub-centicent position cost: 0.05 contracts at $0.1234 cost 0.00617.
+        # Fee 0.07 × 0.05 × 0.1234 × 0.8766 = 0.00037860...; 0.00617 + 0.00037861 = 0.00654861
+        # rounds up to 0.0066, so the fee is 0.00043 (rounding the fee alone would give 0.0004).
+        r = fee("kalshi", "0.1234", "0.05", rates=RATES)
+        self.assertEqual(r.fee, D("0.00043"))
         self.assertEqual((r.trade_value + r.fee) % D("0.0001"), 0)
 
     def test_maker_fee(self) -> None:

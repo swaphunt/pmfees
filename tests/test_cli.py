@@ -52,7 +52,7 @@ class CliTest(unittest.TestCase):
     def test_rates_command(self) -> None:
         code, out, _ = run("rates")
         self.assertEqual(code, 0)
-        self.assertIn("Rates current as of 2026-11-08", out)
+        self.assertIn("rates as of 2026-11-08", out)
 
 
 class CliSubprocessTest(unittest.TestCase):

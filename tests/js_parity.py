@@ -216,7 +216,16 @@ BUNDLED = pmfees.load_rates(DATA / "prediction_market_fees.json")
 SERIES: list[str] = list(json.loads(SERIES_TEXT)["series"])
 PLATFORMS = ("kalshi", "polymarket-us", "polymarket")
 PERIODS: list[Any] = [*BUNDLED.polymarket_global.schedule, *BUNDLED.polymarket_us.schedule]
-EFFECTIVE: list[datetime] = sorted(p.effective for p in PERIODS)
+# The dated changes, and the oldest time each platform has rates for.
+EFFECTIVE: list[datetime] = sorted(
+    t
+    for t in [
+        *(p.effective for p in PERIODS),
+        BUNDLED.polymarket_global.rates_from,
+        BUNDLED.polymarket_us.rates_from,
+    ]
+    if t is not None
+)
 CATEGORIES = sorted(
     {*BUNDLED.polymarket_global.rates}
     | {c for p in BUNDLED.polymarket_global.schedule for c in (*p.rates, *p.rate_labels.values())}
@@ -626,7 +635,7 @@ def random_cases(seed: int, count: int) -> list[Case]:
                 )
                 o["tier"] = m.name([*names, "Platinum", "Diamond", "Obsidian"] if role == "taker" else names)
             if r.random() < 0.5:
-                o["category"] = m.name(["Combos", "Geopolitics", "Sports"])
+                o["category"] = m.name(["Combos", "Geopolitics", "Sports", "Combo", "Other / General"])
             fees = (
                 m.volume() if r.random() < 0.3 else f"{r.randrange(0, 10**9)}.{m.digits(r.randrange(0, 40))}"
             )
@@ -680,6 +689,15 @@ def ties(seed: int, per_group: int) -> list[Case]:
 def chosen_cases() -> list[Case]:
     """Every series, category and tier, both sides of every dated change, and every kind of odd input."""
     cases: list[Case] = []
+    for price in ("0.1234", "0.12340000", "0.12345", "1234e-4", "12345e-5", "0." + "1" * 40):
+        cases.append(case("fee", "kalshi", price, 100))
+        cases.append(case("fee", "polymarket-us", price, 100, at="2026-12-01T00:00Z"))
+    for tick in ("0.0001", "0.00010", "0.00015", "0.012345"):
+        cases.append(case("breakEven", "kalshi", "0.5", 100, tick=tick))
+    for category in ("Combo", "Combos", "combos", "nonsense", "", "Politics (elections)", "Other / General"):
+        for role in ("maker", "taker"):
+            o = {"category": category, "tier": "None", "at": "2026-12-01T00:00Z"}
+            cases.append(case("polymarketRebate", role, "100", **o))
     for ticker in SERIES:
         cases.append(case("kalshiSeries", ticker))
         for maker in (False, True):

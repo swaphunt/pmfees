@@ -105,6 +105,11 @@ including a `maker` or `sameOrder` that is not `true` or `false`. A price or cou
 and a misspelled option throw `TypeError`. A broken rate file throws `RatesError`, which is a
 `RangeError`.
 
+An `at` before the oldest rates in the file (`rates_from`) throws `RangeError`: with the bundled rates,
+before 2026-11-14 05:00 UTC on Polymarket US and before 2026-11-08 00:00 UTC on polymarket.com. A rate
+file of your own without `rates_from` sets no limit. A Kalshi price with more than 4 decimals also
+throws, so round numbers that come from arithmetic first.
+
 ## CommonJS, TypeScript and browsers
 
 The package is an ES module. CommonJS code can `require()` it on Node 20.19 or newer in the 20 line,

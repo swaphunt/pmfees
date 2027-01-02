@@ -8,7 +8,7 @@ import { applyRounding, defaultRates, describeRounding, periodAt } from "./rates
 import type { GlobalPeriod, Rates, RebateTier, Rounding, UsPeriod } from "./rates.js";
 import { defaultKalshiSeries, type KalshiSeries } from "./series.js";
 import { repr, short, strip } from "./text.js";
-import { instant } from "./time.js";
+import { instant, type Instant } from "./time.js";
 
 export type Platform = "kalshi" | "polymarket-us" | "polymarket";
 export type Side = "buy" | "sell";
@@ -33,6 +33,7 @@ const ALIASES = new Map<string, Platform>([
 
 const DISPLAY_NAMES = { kalshi: "Kalshi", "polymarket-us": "Polymarket US", polymarket: "polymarket.com" };
 const MIN_TICK = dec("0.0001"); // smallest price step on any of the platforms
+const KALSHI_PRICE_STEP = dec("0.0001"); // Kalshi prices have at most 4 decimals
 const MAX_AMOUNT = dec("1e15");
 const DATED: readonly Platform[] = ["polymarket", "polymarket-us"];
 const AT_KALSHI = "at only applies to polymarket and polymarket-us; Kalshi has one rate set";
@@ -230,6 +231,16 @@ function priceOf(value: unknown, what = "price"): Dec {
   return p;
 }
 
+// Without this a time before the rates in the file would silently get the oldest ones.
+function checkRatesFrom(ratesFrom: string | null, when: Instant, platform: Platform): void {
+  if (ratesFrom !== null && when.us < instant(ratesFrom).us) {
+    throw new RangeError(
+      `the rates file has no ${DISPLAY_NAMES[platform]} rates before ${instant(ratesFrom).utcText()}; ` +
+        `at is ${when.utcText()}`,
+    );
+  }
+}
+
 /** The canonical platform name for a name or alias, e.g. "polymarket.com" → "polymarket". */
 export function platformKey(platform: string): Platform {
   if (typeof platform !== "string") throw new TypeError("platform must be a string");
@@ -319,6 +330,14 @@ function globalCategory(
   throw new RangeError(`unknown polymarket.com category ${repr(category)}; use one of: ${valid}`);
 }
 
+/** `globalCategory` with the names and labels of every period in the rates file. */
+function categoryOf(r: Rates, period: GlobalPeriod, category: unknown): [string, Dec, string | null] {
+  const { schedule } = r.polymarketGlobal;
+  const labels = new Map([...schedule, period].flatMap((x) => Object.entries(x.rateLabels)));
+  const known = [...new Set([basePeriods(r).global, ...schedule].flatMap((x) => Object.keys(x.rates)))];
+  return globalCategory(period, category, known, labels);
+}
+
 function periodLabel(effective: string | null, first: string | null): string {
   if (effective !== null) return `from ${instant(effective).utcText()}`;
   return first !== null ? `before ${instant(first).utcText()}` : "current";
@@ -387,6 +406,9 @@ function priced(platform: string, price: unknown, contracts: unknown, o: Resolve
   const r = o.rates ?? defaultRates();
   const key = platformKey(platform);
   const p = priceOf(price);
+  if (key === "kalshi" && !isMultiple(p, KALSHI_PRICE_STEP)) {
+    throw new RangeError(`price must have at most 4 decimals on kalshi (steps of ${KALSHI_PRICE_STEP})`);
+  }
   const c = amount(contracts, "contracts");
   flag(maker, "maker");
   if (cmp(c, ZERO) <= 0) throw new RangeError("contracts must be > 0");
@@ -471,6 +493,7 @@ function priced(platform: string, price: unknown, contracts: unknown, o: Resolve
   } else if (key === "polymarket-us") {
     const us = r.polymarketUs;
     const when = instant(at);
+    checkRatesFrom(us.ratesFrom, when, key);
     const period = periodAt(basePeriods(r).us, us.schedule, when);
     const firstChange = us.schedule[0]?.effective ?? null;
     const [theta, label] = usTier(period, tier, volume30d, firstChange);
@@ -490,11 +513,9 @@ function priced(platform: string, price: unknown, contracts: unknown, o: Resolve
   } else {
     const g = r.polymarketGlobal;
     const when = instant(at);
-    const base = basePeriods(r).global;
-    const period = periodAt(base, g.schedule, when);
-    const labels = new Map([...g.schedule, period].flatMap((x) => Object.entries(x.rateLabels)));
-    const known = [...new Set([base, ...g.schedule].flatMap((x) => Object.keys(x.rates)))];
-    const [name, rate, note] = globalCategory(period, category, known, labels);
+    checkRatesFrom(g.ratesFrom, when, key);
+    const period = periodAt(basePeriods(r).global, g.schedule, when);
+    const [name, rate, note] = categoryOf(r, period, category);
     details.category = name;
     details.categoryRate = rate.toString();
     details.fillTime = when.iso();
@@ -581,6 +602,9 @@ export function breakEven(platform: string, price: Amount, contracts: Amount, op
     throw new RangeError(`tick must be at least ${MIN_TICK} (the smallest price step on these platforms)`);
   }
   if (cmp(t, ONE) >= 0) throw new RangeError("tick must be less than 1 (prices run from 0 to 1)");
+  if (platformKey(platform) === "kalshi" && !isMultiple(t, KALSHI_PRICE_STEP)) {
+    throw new RangeError(`tick must be a multiple of ${KALSHI_PRICE_STEP} on kalshi`);
+  }
 
   const entry = priced(platform, price, contracts, o);
   const side = entry.side;
@@ -742,6 +766,7 @@ function rebatePeriod(role: unknown, at: unknown, rates: Rates): [GlobalPeriod, 
   if (role !== "maker" && role !== "taker") throw new RangeError("role must be 'maker' or 'taker'");
   const when = instant(at);
   const schedule = rates.polymarketGlobal.schedule;
+  checkRatesFrom(rates.polymarketGlobal.ratesFrom, when, "polymarket");
   const period = periodAt(basePeriods(rates).global, schedule, when);
   const tiers = role === "maker" ? period.makerRebateTiers : period.takerRebateTiers;
   if (!tiers.length) {
@@ -778,7 +803,7 @@ export interface RebateOptions {
   /** The tier by name, e.g. "Tier 4" or "Gold". Instead of `weightedVolume30d`. */
   tier?: string | null;
   weightedVolume30d?: Amount | null;
-  /** "Combos" and "Geopolitics" earn no maker rebate. */
+  /** "Combos" and "Geopolitics" earn no maker rebate. A name that `fee()` does not know throws. */
   category?: string | null;
   at?: When | null;
   rates?: Rates | null;
@@ -791,7 +816,8 @@ export interface RebateOptions {
 export function polymarketRebate(role: Role, takerFees: Amount, opts?: RebateOptions): Rebate {
   const o = options<RebateOptions>(opts, ["tier", "weightedVolume30d", "category", "at", "rates"]);
   const { tier, weightedVolume30d, category } = o;
-  const [period, tiers] = rebatePeriod(role, o.at, o.rates ?? defaultRates());
+  const r = o.rates ?? defaultRates();
+  const [period, tiers] = rebatePeriod(role, o.at, r);
   if ((tier == null) === (weightedVolume30d == null)) {
     throw new RangeError("give either tier or weightedVolume30d");
   }
@@ -811,14 +837,12 @@ export function polymarketRebate(role: Role, takerFees: Amount, opts?: RebateOpt
   }
   const fees = amount(takerFees, "takerFees");
   if (cmp(fees, ZERO) < 0) throw new RangeError("takerFees must be >= 0");
-  if (category != null) {
-    if (typeof category !== "string") throw new TypeError("category must be a string");
-    short(category, "category");
-  }
+  // The same names as in fee(): a misspelled one would otherwise get the full rebate.
+  const name = category == null ? null : categoryOf(r, period, category)[0];
   const notes: string[] = [];
   let rebate = mul(fees, dec(chosen.rebate));
   const excluded = period.noMakerRebateCategories.map((c) => c.toLowerCase());
-  if (role === "maker" && category != null && excluded.includes(strip(category).toLowerCase())) {
+  if (role === "maker" && category != null && name !== null && excluded.includes(name.toLowerCase())) {
     rebate = ZERO;
     notes.push(`${strip(category)} fills earn no maker rebates.`);
   }

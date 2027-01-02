@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.8.0 (2027-01-02)
+
+No fee rates or rounding rules change, and results for current times are the same. **Four changes can
+make a call fail that returned a number before:**
+
+- **Breaking: a time before the oldest rates in the file raises `ValueError`** (old dates were priced
+  with the oldest rates in the file, without a warning). The bundled file starts at 2026-11-14 00:00 ET
+  (05:00 UTC) for Polymarket US and 2026-11-08 00:00 UTC for polymarket.com. A Polymarket US order at
+  2025-12-25 got $2.38 for 100 contracts at $0.50, although the coefficient was not 0.095 then. This
+  applies to `fee()`, `fill_fees()`, `break_even()`, `polymarket_rebate()`,
+  `polymarket_rebate_tier()` and the CLI. The polymarket.com date is the day those rates were checked:
+  the file has no evidence for them from earlier.
+- **Breaking: an unknown category in `polymarket_rebate()` raises `ValueError`**, with the same message
+  as in `fee()`. Before, `category="Combo"` or any other unknown name got the full maker rebate, while
+  `Combos` earns none.
+- **Breaking: a Kalshi price with more than 4 decimals raises `ValueError`**, as does a `break_even()`
+  tick that is not a multiple of 0.0001 on Kalshi. Kalshi prices are in dollars with at most 4
+  decimals. This also refuses floats from arithmetic, such as `1 - 0.93` (0.06999999999999995): round
+  them first, or pass strings.
+- **Breaking: a rates file with an invalid `rates_from` raises `RatesError`.**
+
+Rates files have a new optional field, `rates_from`, on `polymarket_us` and `polymarket_global`: the
+oldest time the file has rates for, in ISO 8601 with a timezone. A file of your own without it sets no
+limit, as before. Add the field to have old times refused.
+
+Other changes:
+
+- `pmfees rates` shows the rates date of each platform and period and where the rates start, instead of
+  one older date for the whole file. Its first line is now `Rates file: ...`.
+- The README's first example shows the current output.
+- The source distribution includes `scripts/`, which the tests use.
+- `scripts/update_kalshi_series.py --check` reports a changed `series_total`.
+- The JavaScript package in `js/` has the same changes; it throws `RangeError` where Python raises
+  `ValueError`.
+
 ## 0.7.0 (2026-12-25)
 
 No rate or rounding changes. **One change can make a call fail that returned a number before:**

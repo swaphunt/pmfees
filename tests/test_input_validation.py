@@ -27,7 +27,7 @@ def cli(*args: str) -> tuple[int, str, str]:
 class CategoryLabelTest(unittest.TestCase):
     def test_official_label_is_an_alias(self) -> None:
         # Polymarket's fee page calls the category "Other / General"; the rates file keys it "Other".
-        for at in ("2026-11-01T00:00Z", "2026-12-01T00:00Z"):  # before and after the 2026-11-20 change
+        for at in ("2026-11-10T00:00Z", "2026-12-01T00:00Z"):  # before and after the 2026-11-20 change
             for name in ("Other / General", "other / general", "  Other / General "):
                 r = pmfees.fee("polymarket", "0.5", 100, category=name, at=at)
                 ref = pmfees.fee("polymarket", "0.5", 100, category="Other", at=at)
