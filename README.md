@@ -159,6 +159,7 @@ From the same rates file:
 - Over HTTP, for agents: [`GET https://x402.swaphunt.dev/v1/pm/fees`](https://swaphunt.dev/api), paid per call
   with [x402](https://www.x402.org/) in USDC. This package is free; the endpoint exists for agents that
   cannot install a library.
+- In JavaScript or TypeScript: the package in [`js/`](https://github.com/swaphunt/pmfees/tree/main/js), not yet published to npm.
 
 ## polymarket.com from 2026-11-20 23:59 UTC
 

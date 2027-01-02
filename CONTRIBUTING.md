@@ -27,6 +27,24 @@ mypy
 
 CI runs the same checks on every pull request. Releases are made by the maintainers.
 
+## The JavaScript package
+
+`js/` holds the npm package, which does the same calculations as the Python package. A change to a
+calculation, an input check or an error message in `src/pmfees` needs the same change in `js/src`,
+or the comparison fails.
+
+```bash
+npm --prefix js ci
+npm --prefix js test              # build, then the JavaScript tests
+python3 tests/js_parity.py        # compare Python and JavaScript on random cases, after a build
+```
+
+`pytest` builds the package, runs both and needs Node 20 or newer. Without Node those tests are
+skipped, except in CI (`CI` is set), where they fail.
+
+The rate files live only in `src/pmfees/data`. The build copies them into the package, so never
+commit a copy under `js/`.
+
 ## Code of conduct
 
 This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md). Security problems go

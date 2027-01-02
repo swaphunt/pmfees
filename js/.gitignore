@@ -1,0 +1,7 @@
+# Built or copied by scripts/build.mjs
+dist/
+src/data.ts
+LICENSE
+
+node_modules/
+*.tgz
