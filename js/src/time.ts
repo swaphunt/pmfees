@@ -63,7 +63,7 @@ export class Instant {
   /** 2026-11-26 02:45 UTC */
   utcText(): string {
     const [date] = this.split();
-    return `${date.getUTCFullYear()}-${date.toISOString().slice(5, 16).replace("T", " ")} UTC`;
+    return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
   }
 }
 

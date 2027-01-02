@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from decimal import ROUND_HALF_UP, Decimal
 
 from . import __version__
-from .core import BreakEven, FeeResult, Rebate, break_even, fee, polymarket_rebate
+from .core import BreakEven, FeeResult, Rebate, _utc_text, break_even, fee, polymarket_rebate
 from .rates import Rates, RatesError, load_rates
 
 
@@ -134,14 +134,14 @@ def _rates_summary(rates: Rates) -> str:
         f"  taker {k.taker_rate}, maker {k.maker_rate}, series multipliers "
         f"{', '.join(str(m) for m in k.multipliers)}; {k.rounding.describe()}"
     )
-    since = f", from {us.rates_from:%Y-%m-%d %H:%M} UTC" if us.rates_from else ""
+    since = f", from {_utc_text(us.rates_from)}" if us.rates_from else ""
     lines += ["", f"Polymarket US{since} ({us.source_url}), rates as of {us.as_of}"]
     for t in us.tiers:
         rng = f"below ${t.below:,}" if t.below is not None else "the rest"
         lines.append(f"  {t.label}: Θ {t.theta} (30-day taker volume {rng})")
     lines.append(f"  New account: Θ {us.new_account_theta}; {us.rounding.describe()}")
     for us_period in us.schedule:
-        when = us_period.effective.strftime("%Y-%m-%d %H:%M UTC") if us_period.effective else "?"
+        when = _utc_text(us_period.effective) if us_period.effective else "?"
         lines += ["", f"Polymarket US from {when} ({us_period.source_url}), rates as of {us_period.as_of}"]
         for t in us_period.tiers:
             rng = f"below ${t.below:,}" if t.below is not None else "the rest"
@@ -149,12 +149,12 @@ def _rates_summary(rates: Rates) -> str:
         if us_period.api_theta is not None:
             lines.append(f"  API: Θ {us_period.api_theta} (any volume)")
         lines.append(f"  New account: Θ {us_period.new_account_theta}")
-    since = f", from {g.rates_from:%Y-%m-%d %H:%M} UTC" if g.rates_from else ""
+    since = f", from {_utc_text(g.rates_from)}" if g.rates_from else ""
     lines += ["", f"polymarket.com{since} ({g.source_url}), rates as of {g.as_of}"]
     lines += [f"  {cat}: {rate}" for cat, rate in g.rates.items()]
     lines.append(f"  {g.rounding.describe()}")
     for period in g.schedule:
-        when = period.effective.strftime("%Y-%m-%d %H:%M UTC") if period.effective else "?"
+        when = _utc_text(period.effective) if period.effective else "?"
         lines += ["", f"polymarket.com from {when} ({period.source_url}), rates as of {period.as_of}"]
         lines += [f"  {cat}: {rate}" for cat, rate in period.rates.items()]
         for label, tiers in (("taker", period.taker_rebate_tiers), ("maker", period.maker_rebate_tiers)):

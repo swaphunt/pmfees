@@ -61,6 +61,45 @@ class TooOldTest(unittest.TestCase):
         self.assert_too_old(PM_FIRST, lambda: polymarket_rebate("maker", 100, tier="Tier 4", at=OLD))
         self.assert_too_old(PM_FIRST, lambda: polymarket_rebate_tier("taker", 100, at=OLD))
 
+    def test_years_before_1000_have_four_digits(self) -> None:
+        # strftime("%Y") pads the year on Python 3.14 but not on 3.12 or 3.13.
+        for year in ("0001", "0999"):
+            with self.subTest(year=year), self.assertRaises(ValueError) as caught:
+                fee("polymarket-us", "0.5", 100, at=f"{year}-01-01T00:00Z")
+            self.assertTrue(str(caught.exception).endswith(f"; at is {year}-01-01 00:00 UTC"))
+
+    def test_rates_command_writes_early_years_with_four_digits(self) -> None:
+        d = data()
+        for platform in ("polymarket_us", "polymarket_global"):
+            d[platform]["rates_from"] = "0999-01-01T00:00:00Z"
+            for month, period in enumerate(d[platform]["schedule"], start=2):
+                period["effective"] = f"0999-{month:02d}-01T00:00:00Z"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rates.json"
+            path.write_text(json.dumps(d, default=float), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(main(["rates", "--rates", str(path)]), 0)
+        for platform in ("Polymarket US", "polymarket.com"):
+            self.assertIn(f"{platform}, from 0999-01-01 00:00 UTC", out.getvalue())
+            self.assertIn(f"{platform} from 0999-02-01 00:00 UTC", out.getvalue())
+
+    def test_hour_24_is_refused(self) -> None:
+        # datetime.fromisoformat() reads it as the next day from Python 3.14.
+        for at in (
+            "2026-11-21T24:00Z",
+            "2026-11-21 24:00:00+00:00",
+            "20261121T2400Z",
+            "2026-W47-6T24:00Z",
+            "2026-W47T24Z",
+        ):
+            with self.subTest(at=at), self.assertRaisesRegex(ValueError, "at must be an ISO 8601 time"):
+                fee("polymarket-us", "0.5", 100, at=at)
+        d = data()
+        d["polymarket_us"]["rates_from"] = "2026-11-13T24:00:00Z"
+        with self.assertRaisesRegex(RatesError, "not an ISO 8601 time"):
+            parse_rates(d)
+
     def test_first_moment_is_priced(self) -> None:
         self.assertEqual(fee("polymarket-us", "0.5", 100, at="2026-11-14T05:00Z").fee, Decimal("2.38"))
         r = fee("polymarket", "0.5", 100, category="Politics", at="2026-11-08T00:00Z")
